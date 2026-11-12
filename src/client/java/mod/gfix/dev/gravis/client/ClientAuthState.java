@@ -1,0 +1,331 @@
+package mod.gfix.dev.gravis.client;
+
+import mod.gfix.dev.gravis.Gravis;
+import mod.gfix.dev.gravis.crypto.GravisCrypto;
+import mod.gfix.dev.gravis.mixin.client.ClientCommonNetworkHandlerAccessor;
+import mod.gfix.dev.gravis.network.GravisNetworking;
+import mod.gfix.dev.gravis.network.GravisPayload;
+import net.fabricmc.fabric.api.client.networking.v1.ClientConfigurationNetworking;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.screen.TitleScreen;
+import net.minecraft.client.gui.screen.multiplayer.MultiplayerScreen;
+import net.minecraft.client.network.ClientConfigurationNetworkHandler;
+import net.minecraft.network.ClientConnection;
+import net.minecraft.text.Text;
+
+import javax.crypto.spec.SecretKeySpec;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.KeyPair;
+import java.security.PublicKey;
+
+/**
+ * Client half of the login handshake.
+ *
+ * The active saved account is submitted automatically as soon as the
+ * server sends its challenge. Passwords are only requested when there
+ * is no saved account, the token was rejected, or the player asked for
+ * a different account from the account manager.
+ */
+public final class ClientAuthState {
+
+    private static PublicKey serverKey;
+    private static KeyPair keyPair;
+
+    /*
+     * The configuration-phase connection. Kept so cancelling the login can
+     * close it: until the socket goes away the server keeps the slot
+     * reserved for the configured login timeout.
+     */
+    private static ClientConnection connection;
+
+    private static String pendingUsername;
+    private static String busyMessage;
+    private static boolean tokenAttempt;
+
+    /*
+     * Set by the account manager before a reconnect when the player wants
+     * to type credentials instead of reusing the active account.
+     */
+    private static boolean forcePassword;
+
+    private ClientAuthState() {
+    }
+
+    public static void handle(
+            String message,
+            ClientConfigurationNetworkHandler handler
+    ) {
+        if (handler != null) {
+            connection = ((ClientCommonNetworkHandlerAccessor) handler)
+                    .gravisAuth$getConnection();
+        }
+
+        if (message == null) {
+            return;
+        }
+
+        if (message.startsWith("challenge:")) {
+            beginChallenge(message.substring("challenge:".length()));
+        } else if (message.equals("ok")) {
+            finish(null);
+        } else if (message.startsWith("ok:")) {
+            finish(message.substring("ok:".length()));
+        } else if (message.startsWith("fail:")) {
+            fail(message.substring("fail:".length()));
+        }
+    }
+
+    private static void beginChallenge(String publicKeyBase64) {
+        reset();
+
+        try {
+            serverKey = GravisCrypto.decodePublicKey(publicKeyBase64);
+            keyPair = GravisCrypto.generateKeyPair();
+        } catch (Exception e) {
+            GravisClient.LOGGER.error(
+                    "Could not read the server challenge", e
+            );
+            return;
+        }
+
+        MinecraftClient client = MinecraftClient.getInstance();
+
+        ClientAccounts.Account active = forcePassword
+                ? null
+                : ClientAccounts.active();
+
+        forcePassword = false;
+
+        if (active != null && active.hasToken()) {
+            pendingUsername = active.username();
+            tokenAttempt = true;
+            busyMessage = "Signing in as " + active.username() + "\u2026";
+
+            client.execute(() -> {
+                client.setScreen(new GravisLoginScreen());
+                sendVersion();
+                submitToken(active.username(), active.token());
+            });
+            return;
+        }
+
+        client.execute(() -> {
+            client.setScreen(new GravisLoginScreen());
+            sendVersion();
+        });
+    }
+
+    /**
+     * Tells the server which build this is before any credential is
+     * sent, so an outdated mod is turned away with a clear message.
+     */
+    private static void sendVersion() {
+        if (connection == null || !connection.isOpen()) {
+            return;
+        }
+
+        try {
+            ClientConfigurationNetworking.send(
+                    new GravisPayload("version:" + Gravis.VERSION)
+            );
+        } catch (Exception e) {
+            GravisClient.LOGGER.warn(
+                    "Could not send the mod version", e
+            );
+        }
+    }
+
+    private static void finish(String encryptedToken) {
+        String username = pendingUsername;
+
+        if (encryptedToken != null && !encryptedToken.isEmpty()) {
+            try {
+                String plaintext = new String(
+                        GravisCrypto.decrypt(
+                                sessionKey(),
+                                encryptedToken
+                        ),
+                        StandardCharsets.UTF_8
+                );
+
+                int separator = plaintext.indexOf('\u0000');
+
+                if (separator > 0) {
+                    String name = plaintext.substring(0, separator);
+                    String token = plaintext.substring(separator + 1);
+
+                    if (!token.isBlank()) {
+                        ClientAccounts.remember(name, token);
+                        username = name;
+                    }
+                }
+            } catch (Exception e) {
+                GravisClient.LOGGER.warn(
+                        "Could not read the saved-login token", e
+                );
+            }
+        }
+
+        busyMessage = null;
+        tokenAttempt = false;
+        pendingUsername = username;
+        connection = null;
+
+        MinecraftClient client = MinecraftClient.getInstance();
+
+        client.execute(() -> {
+            if (client.currentScreen instanceof GravisLoginScreen) {
+                client.setScreen(null);
+            }
+        });
+    }
+
+    /**
+     * Abandons the login: closes the connection and returns to the server
+     * list. Closing the socket is what releases the slot the server reserves
+     * for the login handshake.
+     */
+    public static void cancel() {
+        ClientConnection active = connection;
+        connection = null;
+
+        GravisClient.LOGGER.info("Login cancelled by the player");
+
+        reset();
+
+        MinecraftClient client = MinecraftClient.getInstance();
+
+        if (active != null) {
+            active.disconnect(Text.literal("Login cancelled"));
+        }
+
+        client.setScreen(new MultiplayerScreen(new TitleScreen()));
+    }
+
+    private static void fail(String reason) {
+        boolean rejectedToken = tokenAttempt
+                && GravisNetworking.TOKEN_INVALID.equals(reason);
+
+        if (rejectedToken) {
+            /*
+             * Keep the account in the list, only drop the dead token:
+             * the username stays prefilled and the entry can be reused
+             * after a password login.
+             */
+            ClientAccounts.markExpired(pendingUsername);
+        }
+
+        tokenAttempt = false;
+        busyMessage = null;
+
+        String shown = rejectedToken
+                ? "Saved login expired. Enter your password."
+                : reason;
+
+        MinecraftClient client = MinecraftClient.getInstance();
+
+        client.execute(() -> {
+            if (client.currentScreen instanceof GravisLoginScreen screen) {
+                screen.setError(shown);
+            }
+        });
+    }
+
+    public static boolean isReady() {
+        return serverKey != null && keyPair != null;
+    }
+
+    public static String pendingUsername() {
+        return pendingUsername;
+    }
+
+    public static String busyMessage() {
+        return busyMessage;
+    }
+
+    /**
+     * The account manager asks for a password login on the next
+     * connection instead of reusing the active account.
+     */
+    public static void forcePasswordNextLogin() {
+        forcePassword = true;
+    }
+
+    public static void submit(String username, String password) {
+        tokenAttempt = false;
+        pendingUsername = username;
+
+        sendCredentials(
+                "auth:",
+                username + "\u0000" + password
+        );
+    }
+
+    public static void submitToken(String username, String token) {
+        tokenAttempt = true;
+        pendingUsername = username;
+        busyMessage = "Signing in as " + username + "\u2026";
+
+        sendCredentials(
+                "token:",
+                username + "\u0000" + token
+        );
+    }
+
+    private static void sendCredentials(
+            String prefix,
+            String credentials
+    ) {
+        if (!isReady() || connection == null || !connection.isOpen()) {
+            showError("Connection to the server was lost. Press Esc to go back.");
+            return;
+        }
+
+        try {
+            String encrypted = GravisCrypto.encrypt(
+                    sessionKey(),
+                    credentials.getBytes(StandardCharsets.UTF_8)
+            );
+
+            String clientPublicKey =
+                    GravisCrypto.encodePublicKey(keyPair.getPublic());
+
+            ClientConfigurationNetworking.send(
+                    new GravisPayload(
+                            prefix + clientPublicKey + ":" + encrypted
+                    )
+            );
+        } catch (Exception e) {
+            GravisClient.LOGGER.error(
+                    "Could not send the authentication response", e
+            );
+
+            showError("Connection to the server was lost. Press Esc to go back.");
+        }
+    }
+
+    private static SecretKeySpec sessionKey()
+            throws GeneralSecurityException {
+
+        return GravisCrypto.deriveKey(keyPair.getPrivate(), serverKey);
+    }
+
+    private static void reset() {
+        serverKey = null;
+        keyPair = null;
+        pendingUsername = null;
+        busyMessage = null;
+        tokenAttempt = false;
+    }
+
+    private static void showError(String message) {
+        MinecraftClient client = MinecraftClient.getInstance();
+
+        client.execute(() -> {
+            if (client.currentScreen instanceof GravisLoginScreen screen) {
+                screen.setError(message);
+            }
+        });
+    }
+}

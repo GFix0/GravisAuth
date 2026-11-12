@@ -1,4 +1,4 @@
--- Remembered-login tokens used by GravisAuth.
+-- Remembered-login tokens used by Gravis.
 --
 -- Apply as a database administrator (the Minecraft server's DB account has
 -- no DDL privileges):

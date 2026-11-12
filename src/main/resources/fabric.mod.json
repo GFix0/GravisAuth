@@ -1,29 +1,29 @@
 {
   "schemaVersion": 1,
-  "id": "gravisauth",
+  "id": "gravis",
   "version": "${version}",
-  "name": "GravisAuth",
+  "name": "Gravis",
   "description": "",
   "authors": [],
   "contact": {},
   "license": "GPL-3.0",
-  "icon": "assets/gravisauth/icon.png",
+  "icon": "assets/gravis/icon.png",
   "environment": "*",
   "entrypoints": {
     "client": [
-      "mod.gfix.dev.gravisauth.client.GravisauthClient"
+      "mod.gfix.dev.gravis.client.GravisClient"
     ],
     "main": [
-      "mod.gfix.dev.gravisauth.Gravisauth"
+      "mod.gfix.dev.gravis.Gravis"
     ],
     "modmenu": [
-      "mod.gfix.dev.gravisauth.client.GravisModMenuIntegration"
+      "mod.gfix.dev.gravis.client.GravisModMenuIntegration"
     ]
   },
   "mixins": [
-    "gravisauth.mixins.json",
+    "gravis.mixins.json",
     {
-      "config": "gravisauth.client.mixins.json",
+      "config": "gravis.client.mixins.json",
       "environment": "client"
     }
   ],

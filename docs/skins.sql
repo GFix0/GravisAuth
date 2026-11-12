@@ -1,4 +1,4 @@
--- Player skins used by GravisAuth.
+-- Player skins used by Gravis.
 --
 -- The website stores a direct HTTPS link to a 64x64 PNG and the arm model.
 -- The mod reads both during authentication and pushes them to clients.

@@ -1,4 +1,4 @@
-# GravisAuth
+# Gravis
 
 Fabric server-side authentication for the Gravis SMP. The server runs in
 offline mode; this mod replaces Mojang session auth with a Gravis account.
@@ -6,7 +6,7 @@ offline mode; this mod replaces Mojang session auth with a Gravis account.
 ## How it works
 
 1. The client connects and reaches the **configuration** phase. The server
-   sends an X25519 challenge on `gravisauth:auth`.
+   sends an X25519 challenge on `gravis:auth`.
 2. The client shows a login screen. The player enters their Gravis
    **username** and website password.
 3. The password is checked against the `gravis.users` table with bcrypt,
@@ -31,35 +31,41 @@ applies as a fail-safe.
 
 After a password login the server creates a 256-bit random token and sends
 it back encrypted with the same ephemeral key as the password. The client
-stores it next to the Gravis username in `config/gravisauth-client.json`
-(the password is never written to disk). On the next connection it is
-submitted automatically as soon as the challenge arrives.
+stores it next to the Gravis username in `config/gravis-accounts.json`
+(the password is never written to disk). On the next connection the token
+of the **active** account is submitted automatically as soon as the
+challenge arrives. The file can hold several accounts side by side, which
+is what makes an admin account and a player account usable from the same
+install.
 
 - Only the SHA-256 hash is stored in `gravis.auth_tokens`; the plaintext
   token exists client-side only.
 - Tokens are bound to the user id, so a username change on the website
   keeps them valid. The current username is sent back on every login.
 - Each use slides the expiry forward (`tokenLifetimeDays`, default 30).
-- If the server rejects a token the client deletes it and falls back to the
-  password screen; expired tokens are pruned from the table.
+- If the server rejects a token the client drops that token but keeps the
+  username, and the login screen asks for the password again.
 - Revoke a device by deleting its row from `auth_tokens`. Deleting the
   client file, or the whole table, is always safe.
 
-### Logging out in game
+### Account manager (Mod Menu)
 
 Install [Mod Menu](https://modrinth.com/mod/modmenu) to manage the saved
-login without editing files. Open **Mods → GravisAuth** from the title
+accounts without editing files. Open **Mods → Gravis** from the title
 screen or the pause menu:
 
-- **Log out & reconnect** deletes the saved token, leaves the server and
-  rejoins it, so the sign-in screen appears and another Gravis account can
-  be used.
-- **Log out & disconnect** deletes the token and returns to the server list.
-- **Forget saved login** deletes the token while not connected.
-- **Open server list** is the login path from the title screen: joining a
-  Gravis server opens the sign-in screen when no token is stored.
+- Every saved account is a row. Clicking a row makes it the active one;
+  while connected the client reconnects so the handshake uses it.
+- **Add account** forces a password login on the next connection, which is
+  how a second account gets into the list.
+- **Remove** deletes that entry and its token.
+- **Disconnect** leaves the server; **Done** returns to the previous
+  screen.
 
-Mod Menu is optional. GravisAuth compiles against its small API but does
+The login screen itself lists up to three saved accounts as buttons above
+the form, so a reconnect is usually one click.
+
+Mod Menu is optional. Gravis compiles against its small API but does
 not bundle it, and no other behaviour depends on it.
 
 ## Skins
@@ -70,9 +76,9 @@ embedded credentials and non-standard ports are rejected by the website,
 the server and the client.
 
 When an authenticated player enters the play phase the server sends the
-URL table on `gravisauth:skins`, together with the receiver's own Gravis
+URL table on `gravis:skins`, together with the receiver's own Gravis
 UUID. Every client downloads the textures itself (cached under
-`gravisauth-skins/` in the game directory) and overrides both
+`gravis-skins/` in the game directory) and overrides both
 `PlayerListEntry#getSkinTextures` and `AbstractClientPlayerEntity#getSkin`.
 The first covers the player renderer, the tab list and the inventory for
 other players; the second is needed for your own model, because the client
@@ -82,16 +88,23 @@ the default skin. Add the columns with `docs/skins.sql`.
 
 ## Server setup
 
-`config/gravisauth.json`:
+`config/gravis.json` (an existing `config/gravisauth.json` is copied over on
+the first start, so an upgrade keeps its database credentials):
 
 ```json
 {
   "enabled": true,
   "loginTimeoutSeconds": 120,
+  "requireMod": true,
+  "modCheckSeconds": 8,
+  "enforceVersion": true,
   "maxAttempts": 3,
   "throttleAttempts": 10,
   "throttleMinutes": 10,
   "tokenLifetimeDays": 30,
+  "endOpenAt": "2026-11-19T18:00:00Z",
+  "firstJoinWelcome": true,
+  "updateCheck": true,
   "database": {
     "host": "127.0.0.1",
     "port": 3306,
@@ -102,9 +115,9 @@ the default skin. Add the columns with `docs/skins.sql`.
 }
 ```
 
-The database user needs `SELECT` on `gravis.users` and
-`SELECT, INSERT, UPDATE, DELETE` on `gravis.auth_tokens`. Create the table
-with `docs/auth_tokens.sql`:
+The database user kept its pre-rename name `gravisauth`. It needs `SELECT`
+on `gravis.users` and `SELECT, INSERT, UPDATE, DELETE` on
+`gravis.auth_tokens`. Create the table with `docs/auth_tokens.sql`:
 
 ```sql
 GRANT SELECT ON gravis.users TO 'gravisauth'@'localhost';
@@ -115,6 +128,42 @@ GRANT SELECT, INSERT, UPDATE, DELETE
 The mod bundles the MariaDB JDBC driver and bcrypt, so nothing else has to
 be installed.
 
+### Version enforcement
+
+The client sends its build (`version:<x>`) before any credential. When
+`enforceVersion` is on and the two builds differ, the connection is
+refused with `versionMismatchMessage` (`%s` is the client version, the
+second `%s` the server's) instead of failing halfway through the
+handshake. Bump the version on both sides together, or turn the check off
+while testing.
+
+### The End gate
+
+`endOpenAt` holds an ISO-8601 instant in UTC, for example
+`2026-11-19T18:00:00Z`. Until it passes, `EndPortalBlock#onEntityCollision`
+is cancelled: the frame can still be found, filled with eyes and lit, but
+walking in (or throwing an ender pearl in) does nothing. The gate opens by
+itself when the clock passes the date, no restart needed. An empty value
+means the End is open. Staff with `gravis.end.bypass` (LuckPerms) or
+permission level 2 and above walk through, so the arena can be checked
+before the players get in.
+
+### Commands
+
+- `/gravis` or `/gravis whoami` — the Gravis account and UUID attached to
+  the session, plus the End status.
+- `/gravis end` — the End status.
+- `/gravis accounts` — every online player and the Gravis account behind
+  them (level 2 and above).
+
+### First join and updates
+
+`firstJoinWelcome` shows a title and a few chat lines the first time a
+player joins a season (read from the vanilla quit counter, so a wiped
+player data file counts as new). `updateCheck` makes the client ask
+`https://gfix.dev/downloads/gravis-latest.txt` once per launch and print
+the download link when a newer build is published.
+
 ## Client setup
 
 A vanilla client cannot join: the server requires Fabric Loader and Fabric
@@ -123,14 +172,20 @@ API, and the registry contents include modded entries. Install:
 1. **Fabric Loader 0.19.3 or newer** for 1.21.11 (0.20.1 is the current
    build; the mod declares `>=0.19.3`, so anything newer works too).
 2. **Fabric API** `0.141.6+1.21.11` in `.minecraft/mods`.
-3. **`gravisauth-1.0.0-beta.1.jar`** in `.minecraft/mods` (the same jar the
+3. **`gravis-1.0.0.jar`** in `.minecraft/mods` (the same jar the
    server uses).
-4. Optional: **Mod Menu** `17.0.1` in `.minecraft/mods` for the in-game
-   logout screen described above.
+4. Optional: **Mod Menu** `17.0.1` in `.minecraft/mods` for the account
+   manager described above.
 
 The Minecraft account name no longer matters; the Gravis account decides the
 in-game name and UUID. Rename yourself on the website and the change applies
 the next time you join.
+
+> A client without the mod is disconnected within a second or two with
+> "You need to have Gravis installed to join the server" instead of
+> sitting on "Connecting to the server..." until the login timeout. The
+> server recognises the client by the `gravis:auth` channel it
+> announces when the configuration phase starts.
 
 > The server sends a small keepalive every 10 seconds while a login is
 > pending, so the connection no longer drops after the vanilla 30-second
@@ -143,7 +198,7 @@ the next time you join.
 ./gradlew build
 ```
 
-Output: `build/libs/gravisauth-1.0.0-beta.1.jar`. LuckPerms is `compileOnly`;
+Output: `build/libs/gravis-1.0.0.jar`. LuckPerms is `compileOnly`;
 it must be present on the server, never bundled.
 
 ### Testing two accounts locally
