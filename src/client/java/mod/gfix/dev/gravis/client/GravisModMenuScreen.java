@@ -21,8 +21,9 @@ import java.util.List;
  *
  * Every saved account is a row. Clicking a row makes it the active
  * account and, when already connected, reconnects so the handshake uses
- * it. "Add account" forces a password login on the next connection,
- * which is how a second account gets into the list in the first place.
+ * it. "Add account" opens the login form right away: connected, it
+ * reconnects and asks for the new credentials; not connected, the
+ * credentials are kept for the next join and the entry shows as pending.
  *
  * Only tokens are stored; switching never asks for a password unless the
  * token was rejected or the player explicitly adds a new account.
@@ -169,6 +170,10 @@ public final class GravisModMenuScreen extends Screen {
     private String label(ClientAccounts.Account account) {
         String name = account.username();
 
+        if (account.pending()) {
+            return name + "  (pending)";
+        }
+
         if (this.activeName != null
                 && this.activeName.equalsIgnoreCase(name)) {
             return name + "  (active)";
@@ -198,27 +203,33 @@ public final class GravisModMenuScreen extends Screen {
             return;
         }
 
-        this.notice = "The next join will sign in as " + username + ".";
+        ClientAccounts.Account account = ClientAccounts.find(username);
+
+        this.notice = account != null && !account.hasToken()
+                ? "Join a server to finish adding " + username + "."
+                : "The next join will sign in as " + username + ".";
+
         this.clearAndInit();
     }
 
     private void addAccount() {
-        ClientAuthState.forcePasswordNextLogin();
+        MinecraftClient client = this.client;
+
+        if (client == null) {
+            return;
+        }
 
         if (this.connected && this.canReconnect()) {
+            ClientAuthState.forcePasswordNextLogin();
             this.reconnect("Sign in with another account\u2026");
             return;
         }
 
         /*
-         * Credentials can only be checked by the server, so there is
-         * nothing to fill in while sitting in the menu. Staying here and
-         * saying so beats silently dropping the player into the server
-         * list: the next join then opens an empty "add account" form.
+         * Nothing to reconnect to, but the account can still be typed in
+         * now: the screen stores it and the next join signs in with it.
          */
-        this.notice = "Join a server to add an account. "
-                + "The Gravis screen will ask for it.";
-        this.clearAndInit();
+        client.setScreen(new GravisLoginScreen(this));
     }
 
     private void remove(String username) {
@@ -321,8 +332,8 @@ public final class GravisModMenuScreen extends Screen {
                 this.textRenderer,
                 Text.literal(this.connected
                         ? "Click an account to sign in with it."
-                        : "Adding an account? Join a server, the Gravis "
-                                + "screen will ask for it."),
+                        : "Add account stores it here; the next join "
+                                + "signs in with it."),
                 centerX,
                 this.height - 28,
                 0x808080

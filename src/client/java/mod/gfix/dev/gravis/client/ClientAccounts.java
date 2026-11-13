@@ -22,6 +22,11 @@ import java.util.List;
  * a bearer credential, so the file is restricted to the owner on POSIX
  * systems and deleting it simply forces a password login.
  *
+ * An account added from Mod Menu before it was confirmed by the server
+ * is stored as a name-only "pending" entry: the typed password lives in
+ * memory until the handshake replaces it with a token, so the file never
+ * grows a password field.
+ *
  * Several accounts can be kept side by side. One of them is "active":
  * that is the one the handshake uses automatically. Switching is one
  * click in Mod Menu plus a reconnect, which is what makes an admin
@@ -29,7 +34,12 @@ import java.util.List;
  */
 public final class ClientAccounts {
 
-    public record Account(String username, String token, boolean expired) {
+    public record Account(
+            String username,
+            String token,
+            boolean expired,
+            boolean pending
+    ) {
         public boolean hasToken() {
             return this.token != null && !this.token.isBlank();
         }
@@ -54,6 +64,13 @@ public final class ClientAccounts {
         String username;
         String token;
         boolean expired;
+
+        /*
+         * Written as true when the account was added from Mod Menu and the
+         * server has not confirmed it yet. Null for every other entry so
+         * Gson leaves the field out of the file.
+         */
+        Boolean pending;
     }
 
     private static final class Legacy {
@@ -75,7 +92,8 @@ public final class ClientAccounts {
             result.add(new Account(
                     entry.username,
                     entry.token,
-                    entry.expired
+                    entry.expired,
+                    entry.pending != null && entry.pending
             ));
         }
 
@@ -146,6 +164,41 @@ public final class ClientAccounts {
         }
     }
 
+    /**
+     * Registers an account that was typed in from Mod Menu and is not
+     * confirmed by the server yet. Only the name is written: the password
+     * stays in memory until the handshake trades it for a token, so a
+     * stolen account file still contains no password.
+     */
+    public static synchronized void addPending(String username) {
+        if (username == null || username.isBlank()) {
+            return;
+        }
+
+        Data data = read();
+
+        for (Entry entry : data.accounts) {
+            if (entry.username.equalsIgnoreCase(username)) {
+                entry.username = username;
+                entry.pending = Boolean.TRUE;
+                entry.expired = false;
+                data.active = username;
+
+                write(data);
+                return;
+            }
+        }
+
+        Entry entry = new Entry();
+        entry.username = username;
+        entry.pending = Boolean.TRUE;
+
+        data.accounts.add(entry);
+        data.active = username;
+
+        write(data);
+    }
+
     public static synchronized void remember(String username, String token) {
         if (username == null || username.isBlank()
                 || token == null || token.isBlank()) {
@@ -159,6 +212,7 @@ public final class ClientAccounts {
                 entry.username = username;
                 entry.token = token;
                 entry.expired = false;
+                entry.pending = null;
                 data.active = username;
 
                 write(data);
@@ -191,6 +245,7 @@ public final class ClientAccounts {
             if (entry.username.equalsIgnoreCase(username)) {
                 entry.token = null;
                 entry.expired = true;
+                entry.pending = null;
 
                 write(data);
                 return;
@@ -229,7 +284,12 @@ public final class ClientAccounts {
     }
 
     private static Account toAccount(Entry entry) {
-        return new Account(entry.username, entry.token, entry.expired);
+        return new Account(
+                entry.username,
+                entry.token,
+                entry.expired,
+                entry.pending != null && entry.pending
+        );
     }
 
     private static Data read() {

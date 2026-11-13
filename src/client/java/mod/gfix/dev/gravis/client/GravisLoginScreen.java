@@ -1,7 +1,9 @@
 package mod.gfix.dev.gravis.client;
 
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.client.input.KeyInput;
@@ -38,16 +40,55 @@ public class GravisLoginScreen extends Screen {
     private List<ClientAccounts.Account> accounts = List.of();
 
     /*
-     * True when the player came here from "Add account": the form starts
+     * Where "Done" and Esc go when this screen was opened from Mod Menu
+     * instead of from a live handshake.
+     */
+    private final Screen parent;
+
+    /*
+     * True when the screen belongs to a server that is waiting for the
+     * answer. Esc then has to close the connection, otherwise the server
+     * keeps the slot reserved until the login timeout.
+     */
+    private final boolean handshakeScreen;
+
+    /*
+     * True when the player came here to add an account: the form starts
      * empty and the headings say so, otherwise it looks like a normal
      * login that just ignored the button.
      */
-    private boolean addingAccount;
+    private final boolean addingAccount;
+
+    /*
+     * Credentials were accepted locally because there is no server to
+     * check them yet. The form locks and the button becomes "Done".
+     */
+    private boolean saved;
 
     private String error;
 
+    /**
+     * Opened by the handshake. The account list is prefilled, and Esc
+     * cancels the connection.
+     */
     public GravisLoginScreen() {
+        this(null, ClientAuthState.isAddingAccount());
+    }
+
+    /**
+     * Opened from Mod Menu with no server in sight: the player types the
+     * account now, it is stored here, and the next join signs in with it.
+     */
+    public GravisLoginScreen(Screen parent) {
+        this(parent, true);
+    }
+
+    private GravisLoginScreen(Screen parent, boolean addingAccount) {
         super(Text.literal("Gravis Login"));
+
+        this.parent = parent;
+        this.handshakeScreen = ClientAuthState.isHandshakeActive();
+        this.addingAccount = addingAccount;
     }
 
     @Override
@@ -57,7 +98,6 @@ public class GravisLoginScreen extends Screen {
         int centerY = this.height / 2;
 
         this.accounts = new ArrayList<>(ClientAccounts.all());
-        this.addingAccount = ClientAuthState.isAddingAccount();
 
         this.usernameField = new TextFieldWidget(
                 this.textRenderer,
@@ -73,7 +113,14 @@ public class GravisLoginScreen extends Screen {
                 Text.literal("Gravis username")
         );
 
-        String prefilled = ClientAuthState.pendingUsername();
+        /*
+         * In add-account mode the form must start empty: prefilling the
+         * account from the last join is what made the button look like it
+         * did nothing.
+         */
+        String prefilled = this.addingAccount
+                ? null
+                : ClientAuthState.pendingUsername();
 
         if (!addingAccount && (prefilled == null || prefilled.isBlank())) {
             prefilled = ClientAccounts.activeName();
@@ -115,8 +162,16 @@ public class GravisLoginScreen extends Screen {
         this.addDrawableChild(this.passwordField);
 
         this.loginButton = ButtonWidget.builder(
-                        Text.literal("Log in"),
-                        button -> this.submit()
+                        Text.literal(
+                                this.handshakeScreen ? "Log in" : "Add account"
+                        ),
+                        button -> {
+                            if (this.saved) {
+                                this.close();
+                            } else {
+                                this.submit();
+                            }
+                        }
                 )
                 .dimensions(centerX - 50, centerY - 10, 100, 20)
                 .build();
@@ -204,7 +259,7 @@ public class GravisLoginScreen extends Screen {
     }
 
     private void submit() {
-        if (ClientAuthState.busyMessage() != null) {
+        if (this.saved || ClientAuthState.busyMessage() != null) {
             return;
         }
 
@@ -222,9 +277,37 @@ public class GravisLoginScreen extends Screen {
         }
 
         this.setError(null);
+
+        /*
+         * No server is holding a connection, so there is nobody to check
+         * the password right now. Keep it for the next join instead of
+         * failing on a screen the player deliberately opened.
+         */
+        if (!this.handshakeScreen) {
+            ClientAuthState.rememberOffline(username, password);
+            this.markSaved();
+            return;
+        }
+
         this.loginButton.active = false;
 
         ClientAuthState.submit(username, password);
+    }
+
+    /**
+     * Locks the form once the account is stored here: nothing can be sent
+     * until the player joins a server, so the only useful action left is
+     * to close the screen.
+     */
+    private void markSaved() {
+        this.saved = true;
+
+        this.passwordField.setText("");
+        this.passwordField.setEditable(false);
+        this.usernameField.setEditable(false);
+
+        this.loginButton.setMessage(Text.literal("Done"));
+        this.loginButton.active = true;
     }
 
     public void setError(String error) {
@@ -240,7 +323,12 @@ public class GravisLoginScreen extends Screen {
     @Override
     public boolean keyPressed(KeyInput input) {
         if (input.key() == 257 || input.key() == 335) { // Enter / keypad Enter
-            this.submit();
+            if (this.saved) {
+                this.close();
+            } else {
+                this.submit();
+            }
+
             return true;
         }
 
@@ -289,7 +377,17 @@ public class GravisLoginScreen extends Screen {
             );
         }
 
-        if (ClientAuthState.busyMessage() != null) {
+        if (this.saved) {
+            context.drawCenteredTextWithShadow(
+                    this.textRenderer,
+                    Text.literal(
+                            "Account added. It signs in on your next join."
+                    ),
+                    centerX,
+                    centerY + 58,
+                    0x55FF55
+            );
+        } else if (ClientAuthState.busyMessage() != null) {
             context.drawCenteredTextWithShadow(
                     this.textRenderer,
                     Text.literal(ClientAuthState.busyMessage()),
@@ -309,7 +407,9 @@ public class GravisLoginScreen extends Screen {
 
         context.drawCenteredTextWithShadow(
                 this.textRenderer,
-                Text.literal("Press Esc to cancel"),
+                Text.literal(this.handshakeScreen
+                        ? "Press Esc to cancel"
+                        : "Press Esc to go back"),
                 centerX,
                 centerY + 76,
                 0x808080
@@ -317,12 +417,25 @@ public class GravisLoginScreen extends Screen {
     }
 
     /**
-     * Escape abandons the login: the connection is closed (which releases
-     * the slot the server holds) and the player returns to the server list.
+     * From a handshake, Escape abandons the login: the connection is
+     * closed (which releases the slot the server holds) and the player
+     * returns to the server list. From Mod Menu there is nothing to
+     * abandon, so it simply goes back.
      */
     @Override
     public void close() {
-        ClientAuthState.cancel();
+        if (this.handshakeScreen) {
+            ClientAuthState.cancel();
+            return;
+        }
+
+        MinecraftClient client = this.client;
+
+        if (client != null) {
+            client.setScreen(
+                    this.parent == null ? new TitleScreen() : this.parent
+            );
+        }
     }
 
     @Override

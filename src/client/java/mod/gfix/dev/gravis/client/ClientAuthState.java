@@ -58,6 +58,15 @@ public final class ClientAuthState {
      */
     private static boolean addAccount;
 
+    /*
+     * Credentials typed into the login screen while no server connection
+     * was open, i.e. from Mod Menu. They are kept in memory only and used
+     * by the next handshake; the server still has the final word, and on
+     * success the token replaces them. Nothing is written to disk.
+     */
+    private static String offlineUsername;
+    private static String offlinePassword;
+
     private ClientAuthState() {
     }
 
@@ -99,6 +108,28 @@ public final class ClientAuthState {
         }
 
         MinecraftClient client = MinecraftClient.getInstance();
+
+        /*
+         * An account added from Mod Menu is used before anything saved:
+         * the player just typed it, so it is what they expect to sign in
+         * with. Consumed only by finish() or fail(), so cancelling the
+         * join does not throw the password away.
+         */
+        if (offlineUsername != null && offlinePassword != null) {
+            String name = offlineUsername;
+            String password = offlinePassword;
+
+            forcePassword = false;
+            pendingUsername = name;
+            busyMessage = "Signing in as " + name + "\u2026";
+
+            client.execute(() -> {
+                client.setScreen(new GravisLoginScreen());
+                sendVersion();
+                submit(name, password);
+            });
+            return;
+        }
 
         ClientAccounts.Account active = forcePassword
                 ? null
@@ -179,6 +210,8 @@ public final class ClientAuthState {
         busyMessage = null;
         tokenAttempt = false;
         addAccount = false;
+        offlineUsername = null;
+        offlinePassword = null;
         pendingUsername = username;
         connection = null;
 
@@ -230,6 +263,13 @@ public final class ClientAuthState {
         tokenAttempt = false;
         busyMessage = null;
 
+        /*
+         * The server rejected what was typed. Drop it so the next join
+         * does not silently retry a password that is known to be wrong.
+         */
+        offlineUsername = null;
+        offlinePassword = null;
+
         String shown = rejectedToken
                 ? "Saved login expired. Enter your password."
                 : reason;
@@ -253,6 +293,32 @@ public final class ClientAuthState {
 
     public static String busyMessage() {
         return busyMessage;
+    }
+
+    /**
+     * True while a server is actually holding the connection open for the
+     * handshake. The login screen uses it to decide whether "Log in" can
+     * send anything at all: without a server there is nobody to ask.
+     */
+    public static boolean isHandshakeActive() {
+        return isReady() && connection != null && connection.isOpen();
+    }
+
+    /**
+     * Keeps credentials typed in from Mod Menu until the next join. The
+     * password stays in memory; only the name reaches the account file,
+     * so the new entry shows up in the list straight away.
+     */
+    public static void rememberOffline(String username, String password) {
+        if (username == null || username.isBlank()
+                || password == null || password.isEmpty()) {
+            return;
+        }
+
+        offlineUsername = username;
+        offlinePassword = password;
+
+        ClientAccounts.addPending(username);
     }
 
     /**
