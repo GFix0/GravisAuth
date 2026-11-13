@@ -37,6 +37,13 @@ public class GravisLoginScreen extends Screen {
      */
     private List<ClientAccounts.Account> accounts = List.of();
 
+    /*
+     * True when the player came here from "Add account": the form starts
+     * empty and the headings say so, otherwise it looks like a normal
+     * login that just ignored the button.
+     */
+    private boolean addingAccount;
+
     private String error;
 
     public GravisLoginScreen() {
@@ -50,6 +57,7 @@ public class GravisLoginScreen extends Screen {
         int centerY = this.height / 2;
 
         this.accounts = new ArrayList<>(ClientAccounts.all());
+        this.addingAccount = ClientAuthState.isAddingAccount();
 
         this.usernameField = new TextFieldWidget(
                 this.textRenderer,
@@ -67,11 +75,11 @@ public class GravisLoginScreen extends Screen {
 
         String prefilled = ClientAuthState.pendingUsername();
 
-        if (prefilled == null || prefilled.isBlank()) {
+        if (!addingAccount && (prefilled == null || prefilled.isBlank())) {
             prefilled = ClientAccounts.activeName();
         }
 
-        if (prefilled == null || prefilled.isBlank()) {
+        if (!addingAccount && (prefilled == null || prefilled.isBlank())) {
             prefilled = this.client != null
                     ? this.client.getSession().getUsername()
                     : "";
@@ -115,7 +123,9 @@ public class GravisLoginScreen extends Screen {
 
         this.addDrawableChild(this.loginButton);
 
-        this.initAccountButtons(centerX, centerY);
+        if (!this.addingAccount) {
+            this.initAccountButtons(centerX, centerY);
+        }
 
         if (ClientAuthState.busyMessage() != null) {
             this.usernameField.setEditable(false);
@@ -251,7 +261,9 @@ public class GravisLoginScreen extends Screen {
 
         context.drawCenteredTextWithShadow(
                 this.textRenderer,
-                Text.literal("Sign in to the Gravis server"),
+                Text.literal(this.addingAccount
+                        ? "Add a Gravis account"
+                        : "Sign in to the Gravis server"),
                 centerX,
                 centerY - 104,
                 0xFFFFFF
@@ -259,15 +271,15 @@ public class GravisLoginScreen extends Screen {
 
         context.drawCenteredTextWithShadow(
                 this.textRenderer,
-                Text.literal(
-                        "Use the username and password of your gfix.dev account"
-                ),
+                Text.literal(this.addingAccount
+                        ? "Type the account you want to keep on this computer"
+                        : "Use the username and password of your gfix.dev account"),
                 centerX,
                 centerY - 88,
                 0xA0A0A0
         );
 
-        if (!this.accounts.isEmpty()) {
+        if (!this.addingAccount && !this.accounts.isEmpty()) {
             context.drawCenteredTextWithShadow(
                     this.textRenderer,
                     Text.literal("Saved accounts:"),

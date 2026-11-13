@@ -49,6 +49,15 @@ public final class ClientAuthState {
      */
     private static boolean forcePassword;
 
+    /*
+     * Set together with forcePassword when the player pressed "Add
+     * account": the login screen then starts empty and says so, instead
+     * of prefilling the active account and looking like a normal login.
+     * Cleared when the handshake ends, so the next ordinary join is not
+     * affected.
+     */
+    private static boolean addAccount;
+
     private ClientAuthState() {
     }
 
@@ -169,6 +178,7 @@ public final class ClientAuthState {
 
         busyMessage = null;
         tokenAttempt = false;
+        addAccount = false;
         pendingUsername = username;
         connection = null;
 
@@ -193,6 +203,7 @@ public final class ClientAuthState {
         GravisClient.LOGGER.info("Login cancelled by the player");
 
         reset();
+        addAccount = false;
 
         MinecraftClient client = MinecraftClient.getInstance();
 
@@ -250,6 +261,15 @@ public final class ClientAuthState {
      */
     public static void forcePasswordNextLogin() {
         forcePassword = true;
+        addAccount = true;
+    }
+
+    /**
+     * True while the handshake belongs to "Add account": the login screen
+     * starts with empty fields and a different heading.
+     */
+    public static boolean isAddingAccount() {
+        return addAccount;
     }
 
     public static void submit(String username, String password) {

@@ -210,9 +210,15 @@ public final class GravisModMenuScreen extends Screen {
             return;
         }
 
-        if (this.client != null) {
-            this.client.setScreen(new MultiplayerScreen(new TitleScreen()));
-        }
+        /*
+         * Credentials can only be checked by the server, so there is
+         * nothing to fill in while sitting in the menu. Staying here and
+         * saying so beats silently dropping the player into the server
+         * list: the next join then opens an empty "add account" form.
+         */
+        this.notice = "Join a server to add an account. "
+                + "The Gravis screen will ask for it.";
+        this.clearAndInit();
     }
 
     private void remove(String username) {
@@ -313,7 +319,10 @@ public final class GravisModMenuScreen extends Screen {
 
         context.drawCenteredTextWithShadow(
                 this.textRenderer,
-                Text.literal("Click an account to sign in with it."),
+                Text.literal(this.connected
+                        ? "Click an account to sign in with it."
+                        : "Adding an account? Join a server, the Gravis "
+                                + "screen will ask for it."),
                 centerX,
                 this.height - 28,
                 0x808080
