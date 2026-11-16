@@ -32,6 +32,15 @@ import java.util.concurrent.TimeUnit;
 public final class GravisNetworking {
 
     private static final String CHALLENGE_PREFIX = "challenge:";
+
+    /*
+     * The build this server runs, sent just before the challenge. A
+     * client that predates it ignores the unknown message, so the
+     * handshake stays compatible; a client that knows it can name the
+     * mismatch on the login screen before the version check kicks it.
+     */
+    private static final String SERVER_VERSION_PREFIX = "serverversion:";
+
     private static final String VERSION_PREFIX = "version:";
     private static final String AUTH_PREFIX = "auth:";
     private static final String TOKEN_PREFIX = "token:";
@@ -104,6 +113,11 @@ public final class GravisNetworking {
             ServerConfigurationNetworkHandler handler,
             String publicKey
     ) {
+        /*
+         * Order matters: the client must know the server build before it
+         * decides whether to offer the login form.
+         */
+        send(handler, SERVER_VERSION_PREFIX + Gravis.VERSION);
         send(handler, CHALLENGE_PREFIX + publicKey);
     }
 

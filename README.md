@@ -220,6 +220,14 @@ already offers a new jar but the server has not been restarted onto it
 yet — a player can update before the version check starts refusing them.
 A player already in the world gets the same text in chat, once per launch.
 
+The server also announces its own build right before the login challenge
+(`serverversion:`). A client that knows the message compares it with its
+own and, when they differ, says so on the login screen instead of showing
+"Signing in…" until the kick lands. A client that predates the message
+ignores it, so the handshake stays compatible in both directions. If the
+connection dies mid-handshake, the screen unlocks the form and says the
+connection was lost rather than leaving it disabled on a dead socket.
+
 ## Client setup
 
 A vanilla client cannot join: the server requires Fabric Loader and Fabric
@@ -228,7 +236,7 @@ API, and the registry contents include modded entries. Install:
 1. **Fabric Loader 0.19.3 or newer** for 1.21.11 (0.20.1 is the current
    build; the mod declares `>=0.19.3`, so anything newer works too).
 2. **Fabric API** `0.141.6+1.21.11` in `.minecraft/mods`.
-3. **`gravis-1.1.3.jar`** in `.minecraft/mods` (the same jar the
+3. **`gravis-1.1.4.jar`** in `.minecraft/mods` (the same jar the
    server uses).
 4. Optional: **Mod Menu** `17.0.1` in `.minecraft/mods` for the account
    manager described above.
@@ -254,7 +262,7 @@ the next time you join.
 ./gradlew build
 ```
 
-Output: `build/libs/gravis-1.1.3.jar`. LuckPerms is `compileOnly`;
+Output: `build/libs/gravis-1.1.4.jar`. LuckPerms is `compileOnly`;
 it must be present on the server, never bundled.
 
 ### Testing two accounts locally

@@ -44,6 +44,20 @@ public final class ClientAuthState {
     private static boolean tokenAttempt;
 
     /*
+     * The build the server says it runs, sent just before its challenge.
+     * Servers older than 1.1.4 never send it, so null means "unknown" and
+     * nothing is claimed about versions.
+     */
+    private static volatile String serverVersion;
+
+    /*
+     * The last handshake ended with "ok". The login screen is already on
+     * its way out; a closed socket at that point is expected, not a
+     * failure worth reporting.
+     */
+    private static volatile boolean finished;
+
+    /*
      * Set by the account manager before a reconnect when the player wants
      * to type credentials instead of reusing the active account.
      */
@@ -83,7 +97,9 @@ public final class ClientAuthState {
             return;
         }
 
-        if (message.startsWith("challenge:")) {
+        if (message.startsWith("serverversion:")) {
+            serverVersion = message.substring("serverversion:".length());
+        } else if (message.startsWith("challenge:")) {
             beginChallenge(message.substring("challenge:".length()));
         } else if (message.equals("ok")) {
             finish(null);
@@ -95,6 +111,14 @@ public final class ClientAuthState {
     }
 
     private static void beginChallenge(String publicKeyBase64) {
+        /*
+         * The connection is captured first: every branch below runs on the
+         * render thread, and by then the server may already have hung up
+         * (a version kick is answered in the same tick as the challenge).
+         * A queued screen must not replace the disconnect screen.
+         */
+        ClientConnection active = connection;
+
         reset();
 
         try {
@@ -107,7 +131,32 @@ public final class ClientAuthState {
             return;
         }
 
+        GravisClient.LOGGER.info(
+                "Handshake started (client {}, server {})",
+                Gravis.VERSION,
+                serverVersion == null ? "unknown" : serverVersion
+        );
+
         MinecraftClient client = MinecraftClient.getInstance();
+
+        /*
+         * A different build is refused by the server the moment it reads
+         * the version below, so sending a saved token first would only be
+         * rejected. The screen says why in the meantime; the version still
+         * goes out, because that is what triggers the kick.
+         */
+        if (versionMismatch() != null) {
+            client.execute(() -> {
+                if (!isOpen(active)) {
+                    return;
+                }
+
+                client.setScreen(new GravisLoginScreen());
+                sendVersion();
+            });
+
+            return;
+        }
 
         /*
          * An account added from Mod Menu is used before anything saved:
@@ -124,6 +173,10 @@ public final class ClientAuthState {
             busyMessage = "Signing in as " + name + "\u2026";
 
             client.execute(() -> {
+                if (!isOpen(active)) {
+                    return;
+                }
+
                 client.setScreen(new GravisLoginScreen());
                 sendVersion();
                 submit(name, password);
@@ -131,26 +184,34 @@ public final class ClientAuthState {
             return;
         }
 
-        ClientAccounts.Account active = forcePassword
+        ClientAccounts.Account saved = forcePassword
                 ? null
                 : ClientAccounts.active();
 
         forcePassword = false;
 
-        if (active != null && active.hasToken()) {
-            pendingUsername = active.username();
+        if (saved != null && saved.hasToken()) {
+            pendingUsername = saved.username();
             tokenAttempt = true;
-            busyMessage = "Signing in as " + active.username() + "\u2026";
+            busyMessage = "Signing in as " + saved.username() + "\u2026";
 
             client.execute(() -> {
+                if (!isOpen(active)) {
+                    return;
+                }
+
                 client.setScreen(new GravisLoginScreen());
                 sendVersion();
-                submitToken(active.username(), active.token());
+                submitToken(saved.username(), saved.token());
             });
             return;
         }
 
         client.execute(() -> {
+            if (!isOpen(active)) {
+                return;
+            }
+
             client.setScreen(new GravisLoginScreen());
             sendVersion();
         });
@@ -214,6 +275,8 @@ public final class ClientAuthState {
         offlinePassword = null;
         pendingUsername = username;
         connection = null;
+        serverVersion = null;
+        finished = true;
 
         MinecraftClient client = MinecraftClient.getInstance();
 
@@ -237,6 +300,7 @@ public final class ClientAuthState {
 
         reset();
         addAccount = false;
+        serverVersion = null;
 
         MinecraftClient client = MinecraftClient.getInstance();
 
@@ -245,6 +309,52 @@ public final class ClientAuthState {
         }
 
         client.setScreen(new MultiplayerScreen(new TitleScreen()));
+    }
+
+    /**
+     * A new configuration phase began, so everything the previous
+     * connection left behind belongs to a socket that is already gone.
+     *
+     * A stale "Signing in…" is the dangerous one: the login screen reads
+     * it once, disables the whole form, and never re-enables it, so the
+     * next attempt would sit in front of dead fields. Saved credentials
+     * and the prefilled name survive — they belong to the player, not to
+     * the dead connection.
+     */
+    public static void onConnectionStart() {
+        connection = null;
+        busyMessage = null;
+        tokenAttempt = false;
+        serverVersion = null;
+        finished = false;
+    }
+
+    /**
+     * The connection ended while the handshake was still going: a version
+     * kick, a refusal, a timeout, a ban. Drops the state the login screen
+     * reads so it cannot keep showing "Signing in…" on a dead socket.
+     */
+    public static void abort() {
+        if (connection == null && busyMessage == null) {
+            return;
+        }
+
+        GravisClient.LOGGER.info(
+                "Handshake aborted, the connection closed (answer pending: {})",
+                busyMessage != null
+        );
+
+        reset();
+        connection = null;
+        serverVersion = null;
+        addAccount = false;
+
+        /*
+         * The server has already seen these; the next join should start
+         * from the saved accounts instead of silently retrying them.
+         */
+        offlineUsername = null;
+        offlinePassword = null;
     }
 
     private static void fail(String reason) {
@@ -293,6 +403,31 @@ public final class ClientAuthState {
 
     public static String busyMessage() {
         return busyMessage;
+    }
+
+    /**
+     * The text the login screen shows when the server runs another build,
+     * or null.
+     *
+     * The server still has the final word — this only makes its refusal
+     * readable while it happens, in case the kick itself never reaches
+     * the screen. Null on servers that do not announce their version.
+     */
+    public static String versionMismatch() {
+        String server = serverVersion;
+
+        if (server == null || server.isBlank()
+                || server.equals(Gravis.VERSION)) {
+            return null;
+        }
+
+        return "Gravis " + Gravis.VERSION
+                + " does not match the server (" + server + ")";
+    }
+
+    /** True once the server accepted the login and the screen is leaving. */
+    public static boolean isFinished() {
+        return finished;
     }
 
     /**
@@ -403,6 +538,11 @@ public final class ClientAuthState {
         pendingUsername = null;
         busyMessage = null;
         tokenAttempt = false;
+        finished = false;
+    }
+
+    private static boolean isOpen(ClientConnection active) {
+        return active != null && active.isOpen();
     }
 
     private static void showError(String message) {

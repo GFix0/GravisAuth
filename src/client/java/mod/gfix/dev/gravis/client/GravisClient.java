@@ -6,6 +6,7 @@ import mod.gfix.dev.gravis.skin.SkinSync;
 import mod.gfix.dev.gravis.social.GravisTeamPayload;
 import mod.gfix.dev.gravis.social.TeamGlow;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.networking.v1.ClientConfigurationConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientConfigurationNetworking;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -32,6 +33,25 @@ public class GravisClient implements ClientModInitializer {
                 )
         );
 
+        /*
+         * A new configuration phase means the previous socket is gone.
+         * Clear whatever it left behind before the server says anything,
+         * otherwise a stale "Signing in…" disables the next login form.
+         */
+        ClientConfigurationConnectionEvents.INIT.register(
+                (handler, client) -> ClientAuthState.onConnectionStart()
+        );
+
+        /*
+         * A kick during the handshake — version mismatch, refusal,
+         * timeout — must not leave the login screen locked on a dead
+         * connection. Clearing the state lets the screen say what
+         * happened instead of showing disabled fields for ever.
+         */
+        ClientConfigurationConnectionEvents.DISCONNECT.register(
+                (handler, client) -> ClientAuthState.abort()
+        );
+
         ClientPlayNetworking.registerGlobalReceiver(
                 GravisSkinPayload.TYPE,
                 (payload, context) -> GravisSkinRegistry.apply(
@@ -49,6 +69,7 @@ public class GravisClient implements ClientModInitializer {
                 (handler, client) -> {
                     GravisSkinRegistry.clear();
                     TeamGlowClient.clear();
+                    ClientAuthState.abort();
                 }
         );
 

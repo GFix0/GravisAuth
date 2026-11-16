@@ -65,6 +65,13 @@ public class GravisLoginScreen extends Screen {
      */
     private boolean saved;
 
+    /*
+     * The server hung up while the form was waiting for an answer. The
+     * widgets were disabled by init() and would stay that way for ever,
+     * so they are unlocked once and the reason is drawn instead.
+     */
+    private boolean lost;
+
     private String error;
 
     /**
@@ -342,6 +349,8 @@ public class GravisLoginScreen extends Screen {
             int mouseY,
             float delta
     ) {
+        this.checkConnectionLost();
+
         super.render(context, mouseX, mouseY, delta);
 
         int centerX = this.width / 2;
@@ -395,6 +404,24 @@ public class GravisLoginScreen extends Screen {
                     centerY + 58,
                     0xA0A0A0
             );
+        } else if (this.lost) {
+            context.drawCenteredTextWithShadow(
+                    this.textRenderer,
+                    Text.literal(
+                            "Connection to the server was lost. Press Esc to go back."
+                    ),
+                    centerX,
+                    centerY + 58,
+                    0xFF5555
+            );
+        } else if (ClientAuthState.versionMismatch() != null) {
+            context.drawCenteredTextWithShadow(
+                    this.textRenderer,
+                    Text.literal(ClientAuthState.versionMismatch()),
+                    centerX,
+                    centerY + 58,
+                    0xFF5555
+            );
         } else if (this.error != null) {
             context.drawCenteredTextWithShadow(
                     this.textRenderer,
@@ -439,6 +466,28 @@ public class GravisLoginScreen extends Screen {
                     0xA0A0A0
             );
         }
+    }
+
+    /**
+     * Unlocks the form once the connection that was supposed to answer is
+     * gone. Called every frame, so it has to be cheap and idempotent.
+     *
+     * A successful login also closes the socket, which is why the screen
+     * has to know the difference: {@link ClientAuthState#isFinished()}
+     * means the player is on the way into the world, not out of it.
+     */
+    private void checkConnectionLost() {
+        if (this.lost || this.saved || !this.handshakeScreen
+                || ClientAuthState.isFinished()
+                || ClientAuthState.isHandshakeActive()) {
+            return;
+        }
+
+        this.lost = true;
+
+        this.usernameField.setEditable(true);
+        this.passwordField.setEditable(true);
+        this.loginButton.active = true;
     }
 
     /**
