@@ -51,7 +51,7 @@ install.
 ### Account manager (Mod Menu)
 
 Install [Mod Menu](https://modrinth.com/mod/modmenu) to manage the saved
-accounts without editing files. Open **Mods в†’ Gravis** from the title
+accounts without editing files. Open **Mods → Gravis** from the title
 screen or the pause menu:
 
 - Every saved account is a row. Clicking a row makes it the active one;
@@ -126,6 +126,15 @@ scoreboard teams through its API, not the command, so nothing on the server
 depends on the vanilla command. Vanilla `/team add/list/modify/...` is gone;
 use `/team` for player teams instead.
 
+## Hidden players in tab completion
+
+Chat completion is computed on the client, from the command tree the server
+synced, so a server-side filter never sees the keystrokes. `gravis-hide`
+sends its hidden players with `listed = false`; `ClientCommandSourceMixin`
+drops exactly those names from `getPlayerNames`, which is what feeds every
+player argument (`/tp`, `/msg`, `/effect`, ...). Vanilla clients still get
+the suggestion — the fix lives in this mod.
+
 ## Server setup
 
 `config/gravis.json` (an existing `config/gravisauth.json` is copied over on
@@ -190,10 +199,10 @@ before the players get in.
 
 ### Commands
 
-- `/gravis` or `/gravis whoami` вЂ” the Gravis account and UUID attached to
+- `/gravis` or `/gravis whoami` — the Gravis account and UUID attached to
   the session, plus the End status.
-- `/gravis end` вЂ” the End status.
-- `/gravis accounts` вЂ” every online player and the Gravis account behind
+- `/gravis end` — the End status.
+- `/gravis accounts` — every online player and the Gravis account behind
   them (level 2 and above).
 
 ### First join and updates
@@ -212,7 +221,7 @@ API, and the registry contents include modded entries. Install:
 1. **Fabric Loader 0.19.3 or newer** for 1.21.11 (0.20.1 is the current
    build; the mod declares `>=0.19.3`, so anything newer works too).
 2. **Fabric API** `0.141.6+1.21.11` in `.minecraft/mods`.
-3. **`gravis-1.1.1.jar`** in `.minecraft/mods` (the same jar the
+3. **`gravis-1.1.2.jar`** in `.minecraft/mods` (the same jar the
    server uses).
 4. Optional: **Mod Menu** `17.0.1` in `.minecraft/mods` for the account
    manager described above.
@@ -238,7 +247,7 @@ the next time you join.
 ./gradlew build
 ```
 
-Output: `build/libs/gravis-1.1.1.jar`. LuckPerms is `compileOnly`;
+Output: `build/libs/gravis-1.1.2.jar`. LuckPerms is `compileOnly`;
 it must be present on the server, never bundled.
 
 ### Testing two accounts locally
