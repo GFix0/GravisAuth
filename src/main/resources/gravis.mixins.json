@@ -10,7 +10,8 @@
     "ClientConnectionAccessor",
     "ServerLoginNetworkHandlerMixin",
     "PlayerManagerMixin",
-    "EndPortalBlockMixin"
+    "EndPortalBlockMixin",
+    "CommandNodeAccessor"
   ],
   "injectors": {
     "defaultRequire": 1

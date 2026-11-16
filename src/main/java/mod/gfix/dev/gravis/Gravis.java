@@ -15,6 +15,11 @@ import mod.gfix.dev.gravis.database.GravisDatabase;
 import mod.gfix.dev.gravis.feature.FirstJoin;
 import mod.gfix.dev.gravis.network.GravisNetworking;
 import mod.gfix.dev.gravis.skin.SkinSync;
+import mod.gfix.dev.gravis.social.Parties;
+import mod.gfix.dev.gravis.social.SocialCommands;
+import mod.gfix.dev.gravis.social.SocialSelfTest;
+import mod.gfix.dev.gravis.social.TeamGlow;
+import mod.gfix.dev.gravis.social.Teams;
 import mod.gfix.dev.gravis.world.EndGate;
 
 public class Gravis implements ModInitializer {
@@ -92,6 +97,15 @@ public class Gravis implements ModInitializer {
 
         PlayerAccounts.initialize();
         GravisCommand.initialize();
+        Teams.initialize();
+        Parties.initialize();
+        TeamGlow.initialize();
+        SocialCommands.initialize();
+
+        if (System.getenv("GRAVIS_SOCIAL_SELFTEST") != null) {
+            SocialSelfTest.run();
+        }
+
         FirstJoin.initialize();
         EndGate.initialize();
 

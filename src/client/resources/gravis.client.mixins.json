@@ -6,7 +6,8 @@
   "client": [
     "AbstractClientPlayerEntityMixin",
     "ClientCommonNetworkHandlerAccessor",
-    "PlayerListEntryMixin"
+    "PlayerListEntryMixin",
+    "MinecraftClientMixin"
   ],
   "injectors": {
     "defaultRequire": 1

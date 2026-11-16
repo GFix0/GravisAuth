@@ -51,7 +51,7 @@ install.
 ### Account manager (Mod Menu)
 
 Install [Mod Menu](https://modrinth.com/mod/modmenu) to manage the saved
-accounts without editing files. Open **Mods → Gravis** from the title
+accounts without editing files. Open **Mods в†’ Gravis** from the title
 screen or the pause menu:
 
 - Every saved account is a row. Clicking a row makes it the active one;
@@ -85,6 +85,46 @@ other players; the second is needed for your own model, because the client
 renders it with the profile it logged in with, which still carries the
 offline UUID. A change applies on the next join; clearing the URL restores
 the default skin. Add the columns with `docs/skins.sql`.
+
+## Teams and parties
+
+Two small social features, both server-side and both usable from the chat
+window.
+
+`/team` is persistent:
+
+| Command | Who | Effect |
+| --- | --- | --- |
+| `/team create <name>` | anyone not in a team | creates a team, caller is the owner |
+| `/team invite <player>` | any member | sends an invite that expires in 5 minutes |
+| `/team accept [team]` | invited player | joins the team; the name can be omitted when there is only one invite |
+| `/team decline [team]` | invited player | drops the invite |
+| `/team leave` | any member | leaves; ownership passes to another member |
+| `/team rename <name>` | owner | renames the team |
+| `/team delete` | owner | disbands the team |
+| `/team info` | any member | shows the roster |
+
+A team is deleted automatically when its last member leaves. Teams are
+stored in `config/gravis-teams.json` and survive restarts and logouts.
+Names are 2-24 characters, letters, digits, `_` and `-`, and are unique
+case-insensitively.
+
+`/party` is the temporary version: no name, no file, and a logout counts
+as leaving. The commands are the same, except that `create` takes no name
+and `accept`/`decline` take the inviter's name (`/party accept Alice`).
+A party is deleted when its last member logs off. `rename` answers that a
+party has no name; `delete` disbands it (owner only).
+
+Team members see each other's outline through walls. The glow is local to
+the team: the server sends each member the roster on `gravis:team`, and the
+client draws the outline itself, so players outside the team see nothing.
+Invisible players are skipped — a hidden staff member does not start
+glowing just because they joined a team.
+
+Both commands replace vanilla `/team` (scoreboard teams). LuckPerms drives
+scoreboard teams through its API, not the command, so nothing on the server
+depends on the vanilla command. Vanilla `/team add/list/modify/...` is gone;
+use `/team` for player teams instead.
 
 ## Server setup
 
@@ -150,10 +190,10 @@ before the players get in.
 
 ### Commands
 
-- `/gravis` or `/gravis whoami` — the Gravis account and UUID attached to
+- `/gravis` or `/gravis whoami` вЂ” the Gravis account and UUID attached to
   the session, plus the End status.
-- `/gravis end` — the End status.
-- `/gravis accounts` — every online player and the Gravis account behind
+- `/gravis end` вЂ” the End status.
+- `/gravis accounts` вЂ” every online player and the Gravis account behind
   them (level 2 and above).
 
 ### First join and updates
@@ -172,7 +212,7 @@ API, and the registry contents include modded entries. Install:
 1. **Fabric Loader 0.19.3 or newer** for 1.21.11 (0.20.1 is the current
    build; the mod declares `>=0.19.3`, so anything newer works too).
 2. **Fabric API** `0.141.6+1.21.11` in `.minecraft/mods`.
-3. **`gravis-1.0.2.jar`** in `.minecraft/mods` (the same jar the
+3. **`gravis-1.1.1.jar`** in `.minecraft/mods` (the same jar the
    server uses).
 4. Optional: **Mod Menu** `17.0.1` in `.minecraft/mods` for the account
    manager described above.
@@ -198,7 +238,7 @@ the next time you join.
 ./gradlew build
 ```
 
-Output: `build/libs/gravis-1.0.2.jar`. LuckPerms is `compileOnly`;
+Output: `build/libs/gravis-1.1.1.jar`. LuckPerms is `compileOnly`;
 it must be present on the server, never bundled.
 
 ### Testing two accounts locally

@@ -3,6 +3,8 @@ package mod.gfix.dev.gravis.client;
 import mod.gfix.dev.gravis.network.GravisPayload;
 import mod.gfix.dev.gravis.skin.GravisSkinPayload;
 import mod.gfix.dev.gravis.skin.SkinSync;
+import mod.gfix.dev.gravis.social.GravisTeamPayload;
+import mod.gfix.dev.gravis.social.TeamGlow;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.networking.v1.ClientConfigurationNetworking;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -20,6 +22,7 @@ public class GravisClient implements ClientModInitializer {
         LOGGER.info("Gravis client has loaded!");
 
         SkinSync.registerPayload();
+        TeamGlow.registerPayload();
 
         ClientConfigurationNetworking.registerGlobalReceiver(
                 GravisPayload.TYPE,
@@ -37,8 +40,16 @@ public class GravisClient implements ClientModInitializer {
                 )
         );
 
+        ClientPlayNetworking.registerGlobalReceiver(
+                GravisTeamPayload.TYPE,
+                (payload, context) -> TeamGlowClient.apply(payload.members())
+        );
+
         ClientPlayConnectionEvents.DISCONNECT.register(
-                (handler, client) -> GravisSkinRegistry.clear()
+                (handler, client) -> {
+                    GravisSkinRegistry.clear();
+                    TeamGlowClient.clear();
+                }
         );
 
         UpdateCheck.initialize();
