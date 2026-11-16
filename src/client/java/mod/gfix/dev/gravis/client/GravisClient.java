@@ -53,5 +53,11 @@ public class GravisClient implements ClientModInitializer {
         );
 
         UpdateCheck.initialize();
+
+        /*
+         * Ask now rather than on the first join: the answer is then ready
+         * for the login screen, which is the first thing a player sees.
+         */
+        UpdateCheck.ensureStarted();
     }
 }

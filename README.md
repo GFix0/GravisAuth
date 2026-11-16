@@ -213,6 +213,13 @@ player data file counts as new). `updateCheck` makes the client ask
 `https://gfix.dev/downloads/gravis-latest.txt` once per launch and print
 the download link when a newer build is published.
 
+The request goes out at client start, not at join, so the answer is
+usually known before the login screen is drawn; the screen prints the
+notice in its bottom-left corner. That is the window where the site
+already offers a new jar but the server has not been restarted onto it
+yet — a player can update before the version check starts refusing them.
+A player already in the world gets the same text in chat, once per launch.
+
 ## Client setup
 
 A vanilla client cannot join: the server requires Fabric Loader and Fabric
@@ -221,7 +228,7 @@ API, and the registry contents include modded entries. Install:
 1. **Fabric Loader 0.19.3 or newer** for 1.21.11 (0.20.1 is the current
    build; the mod declares `>=0.19.3`, so anything newer works too).
 2. **Fabric API** `0.141.6+1.21.11` in `.minecraft/mods`.
-3. **`gravis-1.1.2.jar`** in `.minecraft/mods` (the same jar the
+3. **`gravis-1.1.3.jar`** in `.minecraft/mods` (the same jar the
    server uses).
 4. Optional: **Mod Menu** `17.0.1` in `.minecraft/mods` for the account
    manager described above.
@@ -247,7 +254,7 @@ the next time you join.
 ./gradlew build
 ```
 
-Output: `build/libs/gravis-1.1.2.jar`. LuckPerms is `compileOnly`;
+Output: `build/libs/gravis-1.1.3.jar`. LuckPerms is `compileOnly`;
 it must be present on the server, never bundled.
 
 ### Testing two accounts locally

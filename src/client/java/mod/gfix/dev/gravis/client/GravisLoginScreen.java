@@ -414,6 +414,31 @@ public class GravisLoginScreen extends Screen {
                 centerY + 76,
                 0x808080
         );
+
+        /*
+         * The chat message only helps once the player is in the world, and
+         * the login screen is where they actually wait. Bottom-left keeps
+         * it clear of the centred form at every GUI scale.
+         */
+        String update = UpdateCheck.warning();
+
+        if (update != null) {
+            context.drawTextWithShadow(
+                    this.textRenderer,
+                    Text.literal(update),
+                    8,
+                    this.height - 22,
+                    0xFFFF55
+            );
+
+            context.drawTextWithShadow(
+                    this.textRenderer,
+                    Text.literal("Download: https://gfix.dev/mods"),
+                    8,
+                    this.height - 11,
+                    0xA0A0A0
+            );
+        }
     }
 
     /**
