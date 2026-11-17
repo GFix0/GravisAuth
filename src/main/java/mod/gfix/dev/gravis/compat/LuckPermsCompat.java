@@ -48,6 +48,31 @@ public final class LuckPermsCompat {
         }
     }
 
+    /**
+     * The highest-priority chat prefix of the loaded user, or null when
+     * there is none. The value is the raw LuckPerms string, legacy
+     * {@code &} codes included; the caller turns it into chat text.
+     */
+    public static String getPrefix(UUID uuid) {
+        try {
+            net.luckperms.api.model.user.User user = LuckPermsProvider.get()
+                    .getUserManager()
+                    .getUser(uuid);
+
+            if (user == null) {
+                return null;
+            }
+
+            String prefix = user.getCachedData()
+                    .getMetaData()
+                    .getPrefix();
+
+            return prefix == null || prefix.isBlank() ? null : prefix;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
     public static CompletableFuture<Void> preload(
             UUID uuid,
             String username

@@ -6,6 +6,7 @@ import net.minecraft.block.EndPortalBlock;
 import net.minecraft.entity.damage.DamageTracker;
 import net.minecraft.server.network.ServerCommonNetworkHandler;
 import net.minecraft.server.network.ServerConfigurationNetworkHandler;
+import net.minecraft.server.network.ServerPlayNetworkHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import mod.gfix.dev.gravis.account.PlayerAccounts;
@@ -13,6 +14,8 @@ import mod.gfix.dev.gravis.command.GravisCommand;
 import mod.gfix.dev.gravis.config.GravisConfig;
 import mod.gfix.dev.gravis.config.GravisConfigManager;
 import mod.gfix.dev.gravis.database.GravisDatabase;
+import mod.gfix.dev.gravis.feature.ChatPrefix;
+import mod.gfix.dev.gravis.feature.ChatPrefixSelfTest;
 import mod.gfix.dev.gravis.feature.FirstJoin;
 import mod.gfix.dev.gravis.moderation.Moderation;
 import mod.gfix.dev.gravis.moderation.ModerationCommands;
@@ -92,6 +95,11 @@ public class Gravis implements ModInitializer {
                     false,
                     loader
             );
+            Class.forName(
+                    ServerPlayNetworkHandler.class.getName(),
+                    false,
+                    loader
+            );
             LOGGER.info("Gravis mixin targets loaded successfully.");
         } catch (Throwable throwable) {
             LOGGER.error("Gravis mixins failed to apply.", throwable);
@@ -112,6 +120,7 @@ public class Gravis implements ModInitializer {
         SocialCommands.initialize();
         Moderation.initialize();
         ModerationCommands.initialize();
+        ChatPrefix.initialize();
 
         if (System.getenv("GRAVIS_SOCIAL_SELFTEST") != null) {
             SocialSelfTest.run();
@@ -119,6 +128,10 @@ public class Gravis implements ModInitializer {
 
         if (System.getenv("GRAVIS_MODERATION_SELFTEST") != null) {
             ModerationSelfTest.run();
+        }
+
+        if (System.getenv("GRAVIS_CHAT_SELFTEST") != null) {
+            ChatPrefixSelfTest.run();
         }
 
         FirstJoin.initialize();
