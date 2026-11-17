@@ -3,6 +3,7 @@ package mod.gfix.dev.gravis;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.block.EndPortalBlock;
+import net.minecraft.entity.damage.DamageTracker;
 import net.minecraft.server.network.ServerCommonNetworkHandler;
 import net.minecraft.server.network.ServerConfigurationNetworkHandler;
 import org.slf4j.Logger;
@@ -13,6 +14,9 @@ import mod.gfix.dev.gravis.config.GravisConfig;
 import mod.gfix.dev.gravis.config.GravisConfigManager;
 import mod.gfix.dev.gravis.database.GravisDatabase;
 import mod.gfix.dev.gravis.feature.FirstJoin;
+import mod.gfix.dev.gravis.moderation.Moderation;
+import mod.gfix.dev.gravis.moderation.ModerationCommands;
+import mod.gfix.dev.gravis.moderation.ModerationSelfTest;
 import mod.gfix.dev.gravis.network.GravisNetworking;
 import mod.gfix.dev.gravis.skin.SkinSync;
 import mod.gfix.dev.gravis.social.Parties;
@@ -83,6 +87,11 @@ public class Gravis implements ModInitializer {
                     false,
                     loader
             );
+            Class.forName(
+                    DamageTracker.class.getName(),
+                    false,
+                    loader
+            );
             LOGGER.info("Gravis mixin targets loaded successfully.");
         } catch (Throwable throwable) {
             LOGGER.error("Gravis mixins failed to apply.", throwable);
@@ -101,9 +110,15 @@ public class Gravis implements ModInitializer {
         Parties.initialize();
         TeamGlow.initialize();
         SocialCommands.initialize();
+        Moderation.initialize();
+        ModerationCommands.initialize();
 
         if (System.getenv("GRAVIS_SOCIAL_SELFTEST") != null) {
             SocialSelfTest.run();
+        }
+
+        if (System.getenv("GRAVIS_MODERATION_SELFTEST") != null) {
+            ModerationSelfTest.run();
         }
 
         FirstJoin.initialize();

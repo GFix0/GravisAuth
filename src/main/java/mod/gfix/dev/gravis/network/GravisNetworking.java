@@ -14,6 +14,7 @@ import mod.gfix.dev.gravis.crypto.GravisCrypto;
 import mod.gfix.dev.gravis.mixin.ClientConnectionAccessor;
 import mod.gfix.dev.gravis.mixin.ServerCommonNetworkHandlerAccessor;
 import mod.gfix.dev.gravis.mixin.ServerConfigurationNetworkHandlerAccessor;
+import mod.gfix.dev.gravis.moderation.Moderation;
 import mod.gfix.dev.gravis.skin.SkinRegistry;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerConfigurationConnectionEvents;
@@ -338,6 +339,25 @@ public final class GravisNetworking {
             String token,
             SecretKeySpec key
     ) {
+        Moderation.Punishment ban = Moderation.activeBan(
+                account.getUuid(),
+                account.getUsername()
+        );
+
+        if (ban != null) {
+            session.close();
+
+            Gravis.LOGGER.info(
+                    "Refused banned account {}",
+                    account.getUsername()
+            );
+
+            handler.disconnect(
+                    Text.literal(Moderation.banMessage(ban))
+            );
+            return;
+        }
+
         session.setAuthenticated(true);
 
         PlayerAccounts.put(account);

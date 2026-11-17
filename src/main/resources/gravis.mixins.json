@@ -11,7 +11,8 @@
     "ServerLoginNetworkHandlerMixin",
     "PlayerManagerMixin",
     "EndPortalBlockMixin",
-    "CommandNodeAccessor"
+    "CommandNodeAccessor",
+    "DamageTrackerMixin"
   ],
   "injectors": {
     "defaultRequire": 1
