@@ -140,6 +140,10 @@ public final class ModerationCommands {
         String reason = getString(context, "reason").trim();
         String by = context.getSource().getName();
 
+        if (reason.isEmpty()) {
+            return error(context, "A reason is required.");
+        }
+
         Moderation.Outcome outcome = Moderation.ban(
                 target.uuid(),
                 target.name(),
@@ -223,6 +227,10 @@ public final class ModerationCommands {
         String reason = getString(context, "reason").trim();
         String by = context.getSource().getName();
 
+        if (reason.isEmpty()) {
+            return error(context, "A reason is required.");
+        }
+
         Moderation.Outcome outcome = Moderation.mute(
                 target.uuid(),
                 target.name(),
@@ -293,6 +301,10 @@ public final class ModerationCommands {
 
         String reason = getString(context, "reason").trim();
         String by = context.getSource().getName();
+
+        if (reason.isEmpty()) {
+            return error(context, "A reason is required.");
+        }
 
         Moderation.Outcome outcome = Moderation.warn(
                 target.uuid(),
