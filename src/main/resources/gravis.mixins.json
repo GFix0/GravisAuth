@@ -13,7 +13,8 @@
     "EndPortalBlockMixin",
     "CommandNodeAccessor",
     "DamageTrackerMixin",
-    "ChatPrefixMixin"
+    "ChatPrefixMixin",
+    "ServerPlayerEntityMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -84,6 +84,35 @@ public final class ChatPrefixSelfTest {
         check("plain text", plain.getString().equals("Mod"));
         check("plain has no colour", colour(plain) == null);
 
+        Text tagGreen = ChatPrefix.parse("<green>Mod");
+
+        check("tag green text", tagGreen.getString().equals("Mod"));
+        check("tag green colour", Objects.equals(
+                colour(tagGreen),
+                TextColor.fromFormatting(Formatting.GREEN)
+        ));
+
+        Text tagHex = ChatPrefix.parse("<color:#12AB34>Hex");
+
+        check("tag hex text", tagHex.getString().equals("Hex"));
+        check("tag hex colour", Objects.equals(
+                colour(tagHex),
+                TextColor.fromRgb(0x12AB34)
+        ));
+
+        Text tagClosed = ChatPrefix.parse("<red>A</red>B");
+
+        check("tag close text", tagClosed.getString().equals("AB"));
+        check("tag close drops the tag", Objects.equals(
+                colour(tagClosed),
+                TextColor.fromFormatting(Formatting.RED)
+        ));
+
+        Text tagUnknown = ChatPrefix.parse("<bogus>X");
+
+        check("unknown tag stays literal",
+                tagUnknown.getString().equals("<bogus>X"));
+
         Text name = Text.literal("KzR");
 
         check("no player, no change",

@@ -9,6 +9,11 @@ import net.minecraft.text.Text;
 import net.minecraft.text.TextColor;
 import net.minecraft.util.Formatting;
 
+import java.util.Locale;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
 /**
  * Puts the LuckPerms chat prefix in front of the sender's name.
  *
@@ -18,11 +23,15 @@ import net.minecraft.util.Formatting;
  * signing, reporting and the sender's own echo keep working. The chat type
  * still wraps the name in {@code <>}: the line reads {@code <Mod KzR> hi}.
  *
- * <p>The prefix is the raw LuckPerms string, so legacy {@code &} codes are
- * translated here; {@code &#RRGGBB} and {@code &x&r&r&g&g&b&b} are accepted
- * for hex colours.
+ * <p>The prefix is the raw LuckPerms string. LuckPerms stores whatever was
+ * typed, and both syntaxes are in use: legacy {@code &a} codes (with
+ * {@code &#RRGGBB} and {@code &x&r&r&g&g&b&b} for hex) and MiniMessage
+ * tags such as {@code <green>} or {@code <color:#12AB34>}. Both are
+ * translated here.
  */
 public final class ChatPrefix {
+
+    private static final Set<UUID> REPORTED = ConcurrentHashMap.newKeySet();
 
     private ChatPrefix() {
     }
@@ -51,6 +60,14 @@ public final class ChatPrefix {
 
         String prefix = LuckPermsCompat.getPrefix(player.getUuid());
 
+        if (REPORTED.add(player.getUuid())) {
+            Gravis.LOGGER.info(
+                    "Chat prefix for {}: {}",
+                    player.getName().getString(),
+                    prefix == null ? "<none>" : prefix
+            );
+        }
+
         if (prefix == null) {
             return name;
         }
@@ -78,6 +95,24 @@ public final class ChatPrefix {
 
         for (int index = 0; index < legacy.length(); index++) {
             char current = legacy.charAt(index);
+
+            if (current == '<') {
+                int end = tagEnd(legacy, index);
+
+                if (end > 0) {
+                    Style tagged = styleFromTag(
+                            legacy.substring(index + 1, end),
+                            style
+                    );
+
+                    if (tagged != null) {
+                        flush(root, buffer, style);
+                        style = tagged;
+                        index = end;
+                        continue;
+                    }
+                }
+            }
 
             if ((current != '&' && current != '\u00a7')
                     || index + 1 >= legacy.length()) {
@@ -139,6 +174,79 @@ public final class ChatPrefix {
 
         flush(root, buffer, style);
         return root;
+    }
+
+    /** @return the index of the closing {@code >}, or -1 when this is no tag */
+    private static int tagEnd(String input, int start) {
+        int end = input.indexOf('>', start + 1);
+
+        return end < 0 || end - start > 32 ? -1 : end;
+    }
+
+    /**
+     * Translates one MiniMessage tag. Returns {@code null} for anything
+     * that is not a known tag, so a literal {@code <} survives.
+     */
+    private static Style styleFromTag(String tag, Style current) {
+        String name = tag.toLowerCase(Locale.ROOT).trim();
+
+        if (name.isEmpty()) {
+            return null;
+        }
+
+        if (name.charAt(0) == '/') {
+            return Style.EMPTY;
+        }
+
+        if (name.startsWith("color:") || name.startsWith("colour:")) {
+            name = name.substring(6);
+        }
+
+        if (name.charAt(0) == '#') {
+            String hex = name.substring(1);
+
+            if (!hex.matches("[0-9A-Fa-f]{6}")) {
+                return null;
+            }
+
+            return Style.EMPTY.withColor(
+                    TextColor.fromRgb(Integer.parseInt(hex, 16))
+            );
+        }
+
+        Formatting formatting = formattingByName(name);
+
+        if (formatting == null) {
+            return null;
+        }
+
+        if (formatting == Formatting.RESET) {
+            return Style.EMPTY;
+        }
+
+        // A colour code also clears bold/italic/... in vanilla.
+        return formatting.isColor()
+                ? Style.EMPTY.withColor(formatting)
+                : current.withFormatting(formatting);
+    }
+
+    private static Formatting formattingByName(String name) {
+        switch (name) {
+            case "grey":
+                return Formatting.GRAY;
+            case "b":
+                return Formatting.BOLD;
+            case "i":
+                return Formatting.ITALIC;
+            case "u":
+                return Formatting.UNDERLINE;
+            case "st":
+                return Formatting.STRIKETHROUGH;
+            case "obf":
+                return Formatting.OBFUSCATED;
+            default:
+                return Formatting.byName(name);
+        }
     }
 
     /** {@code &x&r&r&g&g&b&b}: 12 characters after the leading {@code &x}. */
