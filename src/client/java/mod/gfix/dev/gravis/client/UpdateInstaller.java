@@ -185,8 +185,25 @@ public final class UpdateInstaller {
     /**
      * The running jar. Null in a development environment, where classes
      * come from a directory and there is nothing to replace.
+     *
+     * <p>The mod container knows its own path, which is the only answer
+     * that does not depend on how the class was loaded; the code source
+     * is a fallback for loaders that do not report one.
      */
     private static Path ownJar() {
+        try {
+            return FabricLoader.getInstance()
+                    .getModContainer(Gravis.MOD_ID)
+                    .flatMap(container -> container.getOrigin()
+                            .getPaths()
+                            .stream()
+                            .filter(Files::isRegularFile)
+                            .findFirst())
+                    .orElse(null);
+        } catch (Exception e) {
+            GravisClient.LOGGER.debug("No mod origin", e);
+        }
+
         try {
             Path path = Paths.get(
                     Gravis.class.getProtectionDomain()
