@@ -179,12 +179,16 @@ be installed.
 
 ### Version enforcement
 
-The client sends its build (`version:<x>`) before any credential. When
-`enforceVersion` is on and the two builds differ, the connection is
-refused with `versionMismatchMessage` (`%s` is the client version, the
-second `%s` the server's) instead of failing halfway through the
-handshake. Bump the version on both sides together, or turn the check off
-while testing.
+The client sends its build and the handshake protocol it speaks
+(`version:<build>#<protocol>`) before any credential. What the server
+refuses on is `Gravis.PROTOCOL`, not the build: most releases change
+nothing on the wire, and kicking an older build for that is how players end
+up outside with no idea why. When the protocols differ and `enforceVersion`
+is on, the connection is refused with `versionMismatchMessage` (`%s` is the
+client build, the second `%s` the server's) plus a clickable download link.
+Builds before 1.1.9 send no protocol number and are read as protocol 1, so
+they keep joining. Raise `PROTOCOL` only when an older client would misread
+the handshake, and bump `mod_version` for every published jar.
 
 ### The End gate
 
@@ -210,23 +214,26 @@ before the players get in.
 `firstJoinWelcome` shows a title and a few chat lines the first time a
 player joins a season (read from the vanilla quit counter, so a wiped
 player data file counts as new). `updateCheck` makes the client ask
-`https://gfix.dev/downloads/gravis-latest.txt` once per launch and print
-the download link when a newer build is published.
+`https://gfix.dev/downloads/gravis-latest.txt` once per launch and announce
+a newer build with the download link.
 
-The request goes out at client start, not at join, so the answer is
-usually known before the login screen is drawn; the screen prints the
-notice in its bottom-left corner. That is the window where the site
-already offers a new jar but the server has not been restarted onto it
-yet — a player can update before the version check starts refusing them.
-A player already in the world gets the same text in chat, once per launch.
+The answer is pushed where it cannot be missed, because the old version was
+only visible on the login screen — which most players never see until they
+are already joining. A toast appears as soon as the check returns, drawn
+over whatever screen is open; the same line stays in the title screen's
+top-left corner for as long as the build is out of date; the login screen
+keeps it in its bottom-left corner; and a player already in the world gets
+it in chat, once per launch. Only a build *newer* than the running one is
+announced — a server rolled back to an older jar is not an "update".
 
-The server also announces its own build right before the login challenge
-(`serverversion:`). A client that knows the message compares it with its
-own and, when they differ, says so on the login screen instead of showing
-"Signing in…" until the kick lands. A client that predates the message
-ignores it, so the handshake stays compatible in both directions. If the
-connection dies mid-handshake, the screen unlocks the form and says the
-connection was lost rather than leaving it disabled on a dead socket.
+The server also announces its build and protocol right before the login
+challenge (`serverversion:`, `serverprotocol:`). A client that knows the
+messages compares the protocol with its own and, when they differ, says so
+on the login screen instead of showing "Signing in…" until the kick lands.
+A different build is shown in yellow and let through. A client that
+predates the messages ignores them, so the handshake stays compatible in
+both directions. If the connection dies mid-handshake, the screen unlocks
+the form and says why rather than leaving it disabled on a dead socket.
 
 ## Client setup
 
