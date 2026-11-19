@@ -12,6 +12,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientConfigurationNetworkin
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.text.Text;
 import org.slf4j.Logger;
@@ -118,6 +119,23 @@ public class GravisClient implements ClientModInitializer {
                         );
                     }
             );
+        });
+
+        /*
+         * The popup is the one that actually stops a player from joining
+         * on an old build: it appears on the title screen as soon as the
+         * answer arrives, and its button downloads and arms the swap.
+         * "Later" hides it until the next launch.
+         */
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (UpdateCheck.latest() == null
+                    || UpdateScreen.wasDismissed()
+                    || UpdateInstaller.state() != UpdateInstaller.State.IDLE
+                    || !(client.currentScreen instanceof TitleScreen)) {
+                return;
+            }
+
+            client.setScreen(new UpdateScreen(client.currentScreen));
         });
 
         /*

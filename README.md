@@ -235,6 +235,37 @@ predates the messages ignores them, so the handshake stays compatible in
 both directions. If the connection dies mid-handshake, the screen unlocks
 the form and says why rather than leaving it disabled on a dead socket.
 
+### Installing an update
+
+Announcing a new build was not enough: the player still had to fetch it by
+hand, and the ones who did not simply could not join. From 1.2.0 the client
+installs it.
+
+The window that opens over the title screen offers "Update now". The client
+downloads `gravis-<version>.jar` next to the running jar as
+`gravis-<version>.jar.pending`, checks it against the published
+`gravis-<version>.jar.sha256`, and starts
+`mod.gfix.dev.gravis.update.Updater` from a copy of its own class file.
+
+It has to be a separate process. Windows keeps the jar the JVM was started
+from locked until the process exits — `Files.move` and `Files.delete` both
+fail with "being used by another process" — so a running mod cannot replace
+itself, and staging the new jar beside the old one would only produce two
+jars with the same mod id on the next start. The helper waits for the game
+to exit, moves the staged jar into place, deletes the old one and exits.
+The game closes itself right after arming the helper; the next start is on
+the new build.
+
+Two jars with the same mod id are a hard Fabric crash, so when the old jar
+cannot be removed the helper deletes the new one instead and the player
+stays on the build they had. Everything it does goes to
+`logs/gravis-update.log`.
+
+The game cannot restart itself: Windows does not expose the launch command
+line to the JVM (`ProcessHandle.Info.commandLine()` and `arguments()` are
+both empty), so there is nothing reliable to re-exec. Closing and pressing
+Play in the launcher is the last step, and the launcher is already open.
+
 ## Client setup
 
 A vanilla client cannot join: the server requires Fabric Loader and Fabric
