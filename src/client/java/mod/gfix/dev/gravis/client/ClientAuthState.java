@@ -51,6 +51,12 @@ public final class ClientAuthState {
     private static volatile String serverVersion;
 
     /*
+     * The handshake protocol the server speaks. Null on servers older
+     * than 1.1.9, which never announced it; those speak protocol 1.
+     */
+    private static volatile Integer serverProtocol;
+
+    /*
      * The last handshake ended with "ok". The login screen is already on
      * its way out; a closed socket at that point is expected, not a
      * failure worth reporting.
@@ -99,6 +105,14 @@ public final class ClientAuthState {
 
         if (message.startsWith("serverversion:")) {
             serverVersion = message.substring("serverversion:".length());
+        } else if (message.startsWith("serverprotocol:")) {
+            try {
+                serverProtocol = Integer.parseInt(
+                        message.substring("serverprotocol:".length()).trim()
+                );
+            } catch (NumberFormatException e) {
+                serverProtocol = null;
+            }
         } else if (message.startsWith("challenge:")) {
             beginChallenge(message.substring("challenge:".length()));
         } else if (message.equals("ok")) {
@@ -228,7 +242,10 @@ public final class ClientAuthState {
 
         try {
             ClientConfigurationNetworking.send(
-                    new GravisPayload("version:" + Gravis.VERSION)
+                    new GravisPayload(
+                            "version:" + Gravis.VERSION
+                                    + "#" + Gravis.PROTOCOL
+                    )
             );
         } catch (Exception e) {
             GravisClient.LOGGER.warn(
@@ -276,6 +293,7 @@ public final class ClientAuthState {
         pendingUsername = username;
         connection = null;
         serverVersion = null;
+        serverProtocol = null;
         finished = true;
 
         MinecraftClient client = MinecraftClient.getInstance();
@@ -301,6 +319,7 @@ public final class ClientAuthState {
         reset();
         addAccount = false;
         serverVersion = null;
+        serverProtocol = null;
 
         MinecraftClient client = MinecraftClient.getInstance();
 
@@ -326,6 +345,7 @@ public final class ClientAuthState {
         busyMessage = null;
         tokenAttempt = false;
         serverVersion = null;
+        serverProtocol = null;
         finished = false;
     }
 
@@ -346,8 +366,14 @@ public final class ClientAuthState {
 
         reset();
         connection = null;
-        serverVersion = null;
         addAccount = false;
+
+        /*
+         * serverVersion and serverProtocol survive on purpose: when the
+         * server kicked an incompatible client, those two are the only
+         * explanation left once the socket is gone, and the login screen
+         * reads them. The next connection start clears them.
+         */
 
         /*
          * The server has already seen these; the next join should start
@@ -406,23 +432,40 @@ public final class ClientAuthState {
     }
 
     /**
-     * The text the login screen shows when the server runs another build,
-     * or null.
+     * The text the login screen shows when the server speaks another
+     * protocol, or null.
      *
-     * The server still has the final word — this only makes its refusal
-     * readable while it happens, in case the kick itself never reaches
-     * the screen. Null on servers that do not announce their version.
+     * <p>Only the protocol blocks a join. A different build is reported
+     * by {@link #buildOutdated()} and nothing more: refusing every build
+     * that differs is how players end up unable to join after an update
+     * they never heard about.
      */
     public static String versionMismatch() {
-        String server = serverVersion;
+        Integer server = serverProtocol;
 
-        if (server == null || server.isBlank()
-                || server.equals(Gravis.VERSION)) {
+        if (server == null || server == Gravis.PROTOCOL) {
             return null;
         }
 
-        return "Gravis " + Gravis.VERSION
-                + " does not match the server (" + server + ")";
+        return "Gravis " + Gravis.VERSION + " cannot talk to this server"
+                + " (protocol " + Gravis.PROTOCOL + " vs " + server + ")";
+    }
+
+    /**
+     * The text the login screen shows when the server runs another build,
+     * or null. Purely informational: the join is allowed.
+     */
+    public static String buildOutdated() {
+        String server = serverVersion;
+
+        if (server == null || server.isBlank()
+                || server.equals(Gravis.VERSION)
+                || versionMismatch() != null) {
+            return null;
+        }
+
+        return "This server runs Gravis " + server
+                + " (you have " + Gravis.VERSION + ")";
     }
 
     /** True once the server accepted the login and the screen is leaving. */

@@ -22,9 +22,13 @@ import net.fabricmc.fabric.api.networking.v1.ServerConfigurationNetworking;
 import net.minecraft.network.ClientConnection;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerConfigurationNetworkHandler;
+import net.minecraft.text.ClickEvent;
+import net.minecraft.text.MutableText;
 import net.minecraft.text.Text;
+import net.minecraft.util.Formatting;
 
 import javax.crypto.spec.SecretKeySpec;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.PublicKey;
 import java.sql.SQLException;
@@ -42,7 +46,17 @@ public final class GravisNetworking {
      */
     private static final String SERVER_VERSION_PREFIX = "serverversion:";
 
+    /*
+     * The wire format the server speaks. Sent as its own message so that
+     * a client which predates it simply ignores an unknown line instead
+     * of choking on an extended version string.
+     */
+    private static final String SERVER_PROTOCOL_PREFIX = "serverprotocol:";
+
     private static final String VERSION_PREFIX = "version:";
+
+    /** Where an out-of-date client is sent, in the kick and on the site. */
+    public static final String DOWNLOAD_URL = "https://gfix.dev/mods";
     private static final String AUTH_PREFIX = "auth:";
     private static final String TOKEN_PREFIX = "token:";
     private static final String FAIL_PREFIX = "fail:";
@@ -119,6 +133,7 @@ public final class GravisNetworking {
          * decides whether to offer the login form.
          */
         send(handler, SERVER_VERSION_PREFIX + Gravis.VERSION);
+        send(handler, SERVER_PROTOCOL_PREFIX + Gravis.PROTOCOL);
         send(handler, CHALLENGE_PREFIX + publicKey);
     }
 
@@ -294,41 +309,89 @@ public final class GravisNetworking {
     }
 
     /**
-     * Refuses a build that differs from the server's.
+     * Refuses a client whose handshake is not the one this server speaks.
      *
-     * The client sends this before any credential, so an outdated mod is
-     * turned away with an explanation instead of failing halfway through
-     * the handshake.
+     * <p>The build number is only logged: a client on an older build can
+     * still play, and refusing it is how players end up stuck outside
+     * with no idea why. What matters is the protocol — the shape of the
+     * messages — so that is what gets compared.
+     *
+     * <p>The client sends {@code version:<build>#<protocol>}; builds
+     * before 1.1.9 send only the build, and they speak protocol 1.
      */
     private static void checkVersion(
             ServerConfigurationNetworkHandler handler,
             AuthSession session,
-            String clientVersion
+            String raw
     ) {
-        if (!Gravis.CONFIG.enforceVersion) {
-            return;
+        String clientVersion = raw;
+        int clientProtocol = 1;
+
+        int separator = raw.indexOf('#');
+
+        if (separator >= 0) {
+            clientVersion = raw.substring(0, separator);
+
+            try {
+                clientProtocol = Integer.parseInt(
+                        raw.substring(separator + 1).trim()
+                );
+            } catch (NumberFormatException e) {
+                Gravis.LOGGER.warn(
+                        "Unreadable protocol in version message: {}",
+                        raw
+                );
+            }
         }
 
-        String serverVersion = Gravis.VERSION;
+        if (!clientVersion.equals(Gravis.VERSION)) {
+            Gravis.LOGGER.info(
+                    "Client runs Gravis {} (server runs {})",
+                    clientVersion,
+                    Gravis.VERSION
+            );
+        }
 
-        if (serverVersion.equals(clientVersion)) {
+        if (!Gravis.CONFIG.enforceVersion
+                || clientProtocol == Gravis.PROTOCOL) {
             return;
         }
 
         session.close();
 
         Gravis.LOGGER.warn(
-                "Kicked a client running Gravis {} (server runs {})",
-                clientVersion,
-                serverVersion
+                "Kicked a client speaking protocol {} (server speaks {})",
+                clientProtocol,
+                Gravis.PROTOCOL
         );
 
-        handler.disconnect(Text.literal(
+        handler.disconnect(kickMessage(clientVersion));
+    }
+
+    /**
+     * The refusal text, with a link that opens the download page.
+     *
+     * <p>A kick screen is a dead end otherwise: the player is told to
+     * update something they have to find themselves.
+     */
+    private static Text kickMessage(String clientVersion) {
+        MutableText message = Text.literal(
                 String.format(
                         Gravis.CONFIG.versionMismatchMessage,
                         clientVersion,
-                        serverVersion
+                        Gravis.VERSION
                 )
+        );
+
+        return message.append(Text.literal("\n").append(
+                Text.literal("Download the update")
+                        .styled(style -> style
+                                .withColor(Formatting.AQUA)
+                                .withUnderline(true)
+                                .withClickEvent(new ClickEvent.OpenUrl(
+                                        URI.create(DOWNLOAD_URL)
+                                ))
+                        )
         ));
     }
 

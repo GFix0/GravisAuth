@@ -40,24 +40,23 @@ public class GravisConfig {
                     + "\nDownload it at https://gfix.dev/mods";
 
     /**
-     * Refuse clients whose mod version differs from the server's.
+     * Refuse clients whose handshake the server cannot read.
      *
-     * The handshake is versioned for a reason: a client that predates a
-     * protocol change would otherwise fail in confusing ways after the
-     * play phase starts. Comparing the two versions up front turns that
-     * into a clear "update the mod" message.
+     * <p>This compares {@link mod.gfix.dev.gravis.Gravis#PROTOCOL}, not
+     * the build: most releases change nothing on the wire, and refusing
+     * an older build for that is what left players stuck outside with no
+     * explanation. The build is still logged.
      */
     public boolean enforceVersion = true;
 
     /**
-     * Shown when the client and the server run different builds.
-     * {@code %s} is the client version, the second {@code %s} the server
-     * version.
+     * Shown when the client speaks a different protocol. {@code %s} is
+     * the client build, the second {@code %s} the server build. The
+     * download link is appended by the server, clickable.
      */
     public String versionMismatchMessage =
-            "Your Gravis mod version does not match the server"
-                    + "\nClient: %s, server: %s"
-                    + "\nUpdate it at https://gfix.dev/mods";
+            "Your Gravis mod is out of date"
+                    + "\nClient: %s, server: %s";
 
     /**
      * Failed password attempts allowed per connection.

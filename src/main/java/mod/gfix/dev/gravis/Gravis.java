@@ -36,9 +36,24 @@ public class Gravis implements ModInitializer {
 
     /**
      * The build this process runs. Sent to the other side during the
-     * handshake; a mismatch is a hard stop.
+     * handshake for information: it no longer decides whether a client
+     * may join, because most releases change nothing on the wire and a
+     * player stuck on an older build has no way to learn that except by
+     * being refused.
      */
     public static String VERSION = "dev";
+
+    /**
+     * The wire format of the handshake, bumped only when a message
+     * changes shape or meaning.
+     *
+     * <p>This is what the server refuses on. A client that predates the
+     * number — every build before 1.1.9 — speaks the same messages as
+     * protocol 1, so a missing number is read as 1 and those clients keep
+     * joining. Raise it when an older client would misread the handshake,
+     * not when a build merely ships a fix.
+     */
+    public static final int PROTOCOL = 1;
 
     public static GravisConfig CONFIG;
 

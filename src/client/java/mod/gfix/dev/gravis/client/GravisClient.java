@@ -1,6 +1,7 @@
 package mod.gfix.dev.gravis.client;
 
 import mod.gfix.dev.gravis.network.GravisPayload;
+import mod.gfix.dev.gravis.network.GravisNetworking;
 import mod.gfix.dev.gravis.skin.GravisSkinPayload;
 import mod.gfix.dev.gravis.skin.SkinSync;
 import mod.gfix.dev.gravis.social.GravisTeamPayload;
@@ -10,6 +11,9 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientConfigurationConnectio
 import net.fabricmc.fabric.api.client.networking.v1.ClientConfigurationNetworking;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.minecraft.client.gui.screen.TitleScreen;
+import net.minecraft.text.Text;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -76,8 +80,50 @@ public class GravisClient implements ClientModInitializer {
         UpdateCheck.initialize();
 
         /*
+         * A toast lasts a few seconds. The title screen is where a player
+         * waits, so the same sentence stays in its top-left corner until
+         * the build is current — drawn after the screen's own content, so
+         * nothing covers it.
+         */
+        ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
+            if (!(screen instanceof TitleScreen)) {
+                return;
+            }
+
+            ScreenEvents.afterRender(screen).register(
+                    (rendered, context, mouseX, mouseY, tickDelta) -> {
+                        String update = UpdateCheck.warning();
+
+                        if (update == null) {
+                            return;
+                        }
+
+                        context.drawTextWithShadow(
+                                client.textRenderer,
+                                Text.literal(update),
+                                6,
+                                6,
+                                0xFFFF55
+                        );
+
+                        context.drawTextWithShadow(
+                                client.textRenderer,
+                                Text.literal(
+                                        "Download: "
+                                                + GravisNetworking.DOWNLOAD_URL
+                                ),
+                                6,
+                                18,
+                                0xA0A0A0
+                        );
+                    }
+            );
+        });
+
+        /*
          * Ask now rather than on the first join: the answer is then ready
-         * for the login screen, which is the first thing a player sees.
+         * while the player is still on the title screen, which is the
+         * first thing they see.
          */
         UpdateCheck.ensureStarted();
     }

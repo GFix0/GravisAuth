@@ -404,20 +404,20 @@ public class GravisLoginScreen extends Screen {
                     centerY + 58,
                     0xA0A0A0
             );
+        } else if (ClientAuthState.versionMismatch() != null) {
+            context.drawCenteredTextWithShadow(
+                    this.textRenderer,
+                    Text.literal(ClientAuthState.versionMismatch()),
+                    centerX,
+                    centerY + 58,
+                    0xFF5555
+            );
         } else if (this.lost) {
             context.drawCenteredTextWithShadow(
                     this.textRenderer,
                     Text.literal(
                             "Connection to the server was lost. Press Esc to go back."
                     ),
-                    centerX,
-                    centerY + 58,
-                    0xFF5555
-            );
-        } else if (ClientAuthState.versionMismatch() != null) {
-            context.drawCenteredTextWithShadow(
-                    this.textRenderer,
-                    Text.literal(ClientAuthState.versionMismatch()),
                     centerX,
                     centerY + 58,
                     0xFF5555
@@ -429,6 +429,17 @@ public class GravisLoginScreen extends Screen {
                     centerX,
                     centerY + 58,
                     0xFF5555
+            );
+        } else if (ClientAuthState.buildOutdated() != null) {
+            /*
+             * A different build is allowed through: say so, do not block.
+             */
+            context.drawCenteredTextWithShadow(
+                    this.textRenderer,
+                    Text.literal(ClientAuthState.buildOutdated()),
+                    centerX,
+                    centerY + 58,
+                    0xFFFF55
             );
         }
 
