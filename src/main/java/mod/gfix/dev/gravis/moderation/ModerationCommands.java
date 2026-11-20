@@ -56,6 +56,7 @@ public final class ModerationCommands {
                     dispatcher.register(mute());
                     dispatcher.register(unmute());
                     dispatcher.register(warn());
+                    dispatcher.register(unwarn());
                 }
         );
     }
@@ -118,6 +119,17 @@ public final class ModerationCommands {
                 .then(CommandManager.argument("player", GameProfileArgumentType.gameProfile())
                         .then(CommandManager.argument("reason", greedyString())
                                 .executes(ModerationCommands::warnPlayer)));
+    }
+
+    /**
+     * Takes back the newest warning. Given by mistake is the usual case:
+     * the command is short so it can be typed while the mistake is fresh.
+     */
+    private static LiteralArgumentBuilder<ServerCommandSource> unwarn() {
+        return CommandManager.literal("unwarn")
+                .requires(source -> can(source, WARN_NODE, CommandManager.GAMEMASTERS_CHECK))
+                .then(CommandManager.argument("player", GameProfileArgumentType.gameProfile())
+                        .executes(ModerationCommands::unwarnPlayer));
     }
 
     private static int banPlayer(CommandContext<ServerCommandSource> context) {
@@ -381,6 +393,30 @@ public final class ModerationCommands {
                 context,
                 Moderation.clearWarnings(target.uuid(), target.name())
         );
+    }
+
+    private static int unwarnPlayer(CommandContext<ServerCommandSource> context) {
+        PlayerRef target = resolve(context);
+
+        if (target == null) {
+            return 0;
+        }
+
+        Moderation.Outcome outcome = Moderation.undoWarning(
+                target.uuid(),
+                target.name()
+        );
+
+        if (!outcome.ok()) {
+            return error(context, outcome.message());
+        }
+
+        int left = Moderation.activeWarnings(target.uuid(), target.name())
+                .size();
+
+        feedback(context, outcome.message() + " (" + left + " left)");
+
+        return 1;
     }
 
     // ------------------------------------------------------------- helpers

@@ -291,6 +291,35 @@ public final class Moderation {
         return active;
     }
 
+    /**
+     * Removes the newest active warning, so a warning given by mistake
+     * can be taken back without wiping the ones that were meant.
+     */
+    public static Outcome undoWarning(UUID uuid, String name) {
+        long now = System.currentTimeMillis();
+        Punishment newest = null;
+
+        for (Punishment punishment : WARNINGS) {
+            if (punishment.expired(now) || !matches(punishment, uuid, name)) {
+                continue;
+            }
+
+            if (newest == null || punishment.createdAt() >= newest.createdAt()) {
+                newest = punishment;
+            }
+        }
+
+        if (newest == null) {
+            return Outcome.error(name + " has no active warnings.");
+        }
+
+        WARNINGS.remove(newest);
+        save();
+
+        return Outcome.ok("Removed the warning for " + name + ": "
+                + newest.reason() + " (by " + newest.by() + ")");
+    }
+
     public static Outcome clearWarnings(UUID uuid, String name) {
         int before = WARNINGS.size();
 

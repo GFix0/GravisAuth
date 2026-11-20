@@ -38,6 +38,8 @@ public final class ModerationSelfTest {
                     && ban.getChild("list") != null);
             check("mute command registered", mute != null);
             check("warn command registered", warn != null);
+            check("unwarn command registered",
+                    dispatcher.getRoot().getChild("unwarn") != null);
             check("unban command registered",
                     dispatcher.getRoot().getChild("unban") != null);
             check("unmute command registered",
@@ -103,6 +105,17 @@ public final class ModerationSelfTest {
                 Moderation.activeWarnings(alice, "Alice").size() == 3);
         check("warnings are per player",
                 Moderation.activeWarnings(bob, "Bob").isEmpty());
+        check("unwarn removes the newest",
+                Moderation.undoWarning(alice, "Alice").ok());
+        check("unwarn leaves two",
+                Moderation.activeWarnings(alice, "Alice").size() == 2);
+        check("unwarn keeps the older ones",
+                Moderation.activeWarnings(alice, "Alice").stream()
+                        .noneMatch(warning -> warning.reason().equals("three")));
+        check("unwarn twice",
+                Moderation.undoWarning(alice, "Alice").ok());
+        check("unwarn on an empty list fails",
+                !Moderation.undoWarning(bob, "Bob").ok());
         check("clear warnings",
                 Moderation.clearWarnings(alice, "Alice").ok());
         check("clear removes all",
