@@ -21,6 +21,7 @@ import mod.gfix.dev.gravis.moderation.Moderation;
 import mod.gfix.dev.gravis.moderation.ModerationCommands;
 import mod.gfix.dev.gravis.moderation.ModerationSelfTest;
 import mod.gfix.dev.gravis.network.GravisNetworking;
+import mod.gfix.dev.gravis.server.ServerLifecycle;
 import mod.gfix.dev.gravis.skin.SkinSync;
 import mod.gfix.dev.gravis.social.Parties;
 import mod.gfix.dev.gravis.social.SocialCommands;
@@ -135,6 +136,7 @@ public class Gravis implements ModInitializer {
         SocialCommands.initialize();
         Moderation.initialize();
         ModerationCommands.initialize();
+        ServerLifecycle.initialize();
         ChatPrefix.initialize();
 
         if (System.getenv("GRAVIS_SOCIAL_SELFTEST") != null) {
