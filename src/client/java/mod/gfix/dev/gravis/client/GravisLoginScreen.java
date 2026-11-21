@@ -363,7 +363,7 @@ public class GravisLoginScreen extends Screen {
                         : "Sign in to the Gravis server"),
                 centerX,
                 centerY - 104,
-                0xFFFFFF
+                0xFFFFFFFF
         );
 
         context.drawCenteredTextWithShadow(
@@ -373,7 +373,7 @@ public class GravisLoginScreen extends Screen {
                         : "Use the username and password of your gfix.dev account"),
                 centerX,
                 centerY - 88,
-                0xA0A0A0
+                0xFFA0A0A0
         );
 
         if (!this.addingAccount && !this.accounts.isEmpty()) {
@@ -382,7 +382,7 @@ public class GravisLoginScreen extends Screen {
                     Text.literal("Saved accounts:"),
                     centerX,
                     centerY + 18,
-                    0xA0A0A0
+                    0xFFA0A0A0
             );
         }
 
@@ -394,7 +394,7 @@ public class GravisLoginScreen extends Screen {
                     ),
                     centerX,
                     centerY + 58,
-                    0x55FF55
+                    0xFF55FF55
             );
         } else if (ClientAuthState.busyMessage() != null) {
             context.drawCenteredTextWithShadow(
@@ -402,7 +402,7 @@ public class GravisLoginScreen extends Screen {
                     Text.literal(ClientAuthState.busyMessage()),
                     centerX,
                     centerY + 58,
-                    0xA0A0A0
+                    0xFFA0A0A0
             );
         } else if (ClientAuthState.versionMismatch() != null) {
             context.drawCenteredTextWithShadow(
@@ -410,7 +410,7 @@ public class GravisLoginScreen extends Screen {
                     Text.literal(ClientAuthState.versionMismatch()),
                     centerX,
                     centerY + 58,
-                    0xFF5555
+                    0xFFFF5555
             );
         } else if (this.lost) {
             context.drawCenteredTextWithShadow(
@@ -420,7 +420,7 @@ public class GravisLoginScreen extends Screen {
                     ),
                     centerX,
                     centerY + 58,
-                    0xFF5555
+                    0xFFFF5555
             );
         } else if (this.error != null) {
             context.drawCenteredTextWithShadow(
@@ -428,7 +428,7 @@ public class GravisLoginScreen extends Screen {
                     Text.literal(this.error),
                     centerX,
                     centerY + 58,
-                    0xFF5555
+                    0xFFFF5555
             );
         } else if (ClientAuthState.buildOutdated() != null) {
             /*
@@ -439,7 +439,7 @@ public class GravisLoginScreen extends Screen {
                     Text.literal(ClientAuthState.buildOutdated()),
                     centerX,
                     centerY + 58,
-                    0xFFFF55
+                    0xFFFFFF55
             );
         }
 
@@ -450,7 +450,7 @@ public class GravisLoginScreen extends Screen {
                         : "Press Esc to go back"),
                 centerX,
                 centerY + 76,
-                0x808080
+                0xFF808080
         );
 
         /*
@@ -466,7 +466,7 @@ public class GravisLoginScreen extends Screen {
                     Text.literal(update),
                     8,
                     this.height - 22,
-                    0xFFFF55
+                    0xFFFFFF55
             );
 
             context.drawTextWithShadow(
@@ -474,7 +474,7 @@ public class GravisLoginScreen extends Screen {
                     Text.literal("Download: https://gfix.dev/mods"),
                     8,
                     this.height - 11,
-                    0xA0A0A0
+                    0xFFA0A0A0
             );
         }
     }

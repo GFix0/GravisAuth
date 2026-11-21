@@ -80,9 +80,12 @@ public final class UpdateScreen extends Screen {
         this.update.active = !busy && state != UpdateInstaller.State.READY;
         this.later.active = !busy;
 
-        if (state == UpdateInstaller.State.FAILED) {
-            this.update.setMessage(Text.literal("Try again"));
-        }
+        this.update.setMessage(Text.literal(switch (state) {
+            case RUNNING -> "Working\u2026";
+            case READY -> "Updated";
+            case FAILED -> "Try again";
+            default -> "Update now";
+        }));
     }
 
     private void install() {
@@ -102,9 +105,16 @@ public final class UpdateScreen extends Screen {
 
     @Override
     public void tick() {
+        /*
+         * The installer finishes on its own thread; re-reading its state
+         * here is what turns the buttons around when it is done, without
+         * the installer having to know which screen is open.
+         */
+        this.refresh();
+
         if (this.closing < 0
                 && UpdateInstaller.state() == UpdateInstaller.State.READY) {
-            this.closing = 60;
+            this.closing = 100;
         }
 
         if (this.closing > 0) {
@@ -133,7 +143,7 @@ public final class UpdateScreen extends Screen {
                 Text.literal("Gravis " + UpdateCheck.latest() + " is available"),
                 centerX,
                 centerY - 60,
-                0xFFFFFF
+                0xFFFFFFFF
         );
 
         context.drawCenteredTextWithShadow(
@@ -141,24 +151,23 @@ public final class UpdateScreen extends Screen {
                 Text.literal("You have " + Gravis.VERSION + "."),
                 centerX,
                 centerY - 44,
-                0xA0A0A0
+                0xFFA0A0A0
         );
 
         UpdateInstaller.State state = UpdateInstaller.state();
 
         String line = null;
-        int color = 0xA0A0A0;
+        int color = 0xFFA0A0A0;
 
         switch (state) {
             case RUNNING -> line = UpdateInstaller.status();
             case FAILED -> {
                 line = UpdateInstaller.error();
-                color = 0xFF5555;
+                color = 0xFFFF5555;
             }
             case READY -> {
-                line = "Minecraft will close. Start it again — it will run "
-                        + UpdateInstaller.installed() + ".";
-                color = 0x55FF55;
+                line = "Update ready.";
+                color = 0xFF55FF55;
             }
             default -> {
             }
@@ -174,16 +183,19 @@ public final class UpdateScreen extends Screen {
             );
         }
 
+        String hint = switch (state) {
+            case READY -> "Minecraft closes now. Start it again: it will run "
+                    + UpdateInstaller.installed() + ".";
+            case FAILED -> "Or download it yourself: gfix.dev/mods";
+            default -> "Minecraft closes so the jar can be replaced.";
+        };
+
         context.drawCenteredTextWithShadow(
                 this.textRenderer,
-                Text.literal(state == UpdateInstaller.State.READY
-                        ? "The update installs after the game closes."
-                        : "The jar cannot be replaced while the game runs,"
-                                + " so it closes itself and installs"
-                                + " right after."),
+                Text.literal(hint),
                 centerX,
-                centerY + 72,
-                0x808080
+                centerY + 74,
+                0xFF808080
         );
     }
 

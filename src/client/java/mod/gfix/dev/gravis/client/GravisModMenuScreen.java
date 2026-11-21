@@ -289,7 +289,7 @@ public final class GravisModMenuScreen extends Screen {
                 Text.literal("Gravis"),
                 centerX,
                 top,
-                0xFFFFFF
+                0xFFFFFFFF
         );
 
         String active = this.activeName == null
@@ -305,7 +305,7 @@ public final class GravisModMenuScreen extends Screen {
                 Text.literal("Active account: " + active),
                 centerX,
                 top + 14,
-                0x55FF55
+                0xFF55FF55
         );
 
         if (this.accounts.isEmpty()) {
@@ -314,7 +314,7 @@ public final class GravisModMenuScreen extends Screen {
                     Text.literal("No saved accounts on this computer"),
                     centerX,
                     top + 60,
-                    0xA0A0A0
+                    0xFFA0A0A0
             );
         }
 
@@ -324,7 +324,7 @@ public final class GravisModMenuScreen extends Screen {
                     Text.literal(this.notice),
                     centerX,
                     this.height - 44,
-                    0xFFFF55
+                    0xFFFFFF55
             );
         }
 
@@ -336,7 +336,7 @@ public final class GravisModMenuScreen extends Screen {
                                 + "signs in with it."),
                 centerX,
                 this.height - 28,
-                0x808080
+                0xFF808080
         );
     }
 

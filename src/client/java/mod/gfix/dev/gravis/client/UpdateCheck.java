@@ -105,10 +105,21 @@ public final class UpdateCheck {
 
     private static void fetch(String url) {
         try {
-            URL target = URI.create(url).toURL();
+            /*
+             * The CDN caches this file for hours, so a new build would go
+             * unnoticed until the entry expired. A unique query string per
+             * launch reads through to the origin without touching the
+             * cached copy anyone else is served.
+             */
+            URL target = URI.create(
+                    url + (url.indexOf('?') < 0 ? "?" : "&")
+                            + "t=" + System.currentTimeMillis()
+            ).toURL();
 
             HttpURLConnection connection =
                     (HttpURLConnection) target.openConnection();
+
+            connection.setUseCaches(false);
 
             connection.setConnectTimeout(3000);
             connection.setReadTimeout(3000);

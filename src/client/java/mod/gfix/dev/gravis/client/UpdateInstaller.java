@@ -42,6 +42,9 @@ public final class UpdateInstaller {
     private static volatile String error;
     private static volatile String installed;
 
+    /** Tries per download, so one dropped request is not a failed update. */
+    private static final int DOWNLOAD_ATTEMPTS = 3;
+
     private UpdateInstaller() {
     }
 
@@ -98,15 +101,28 @@ public final class UpdateInstaller {
             Path target = directory.resolve("gravis-" + version + ".jar");
 
             status = "Downloading Gravis " + version + "\u2026";
-            download(base + "gravis-" + version + ".jar", staged);
+            download(base + "gravis-" + version + ".jar?v=" + version, staged);
 
             status = "Checking the download\u2026";
 
+            /*
+             * The version in the query string gives the CDN a cache key
+             * that has never held a 404 for this file. Without it a stale
+             * negative entry for the plain path survives a publish, and
+             * the download fails for hours while the origin serves it
+             * fine.
+             */
             String expected = readText(
-                    base + "gravis-" + version + ".jar.sha256"
+                    base + "gravis-" + version + ".jar.sha256?v=" + version
             );
 
-            if (expected == null || !expected.equalsIgnoreCase(sha256(staged))) {
+            if (expected == null || expected.isBlank()) {
+                Files.deleteIfExists(staged);
+                fail("Could not download the checksum for " + version);
+                return;
+            }
+
+            if (!expected.equalsIgnoreCase(sha256(staged))) {
                 Files.deleteIfExists(staged);
                 fail("The download did not match the published checksum");
                 return;
@@ -231,12 +247,51 @@ public final class UpdateInstaller {
                 : updateCheckUrl.substring(0, slash + 1);
     }
 
+    /**
+     * A CDN edge can answer with a stale status for a moment after a
+     * publish, and a home connection can drop one request in a hundred.
+     * Either way the player should not have to press the button again, so
+     * a failure is retried before it reaches the screen.
+     */
     private static void download(String url, Path target) throws IOException {
+        IOException last = null;
+
+        for (int attempt = 1; attempt <= DOWNLOAD_ATTEMPTS; attempt++) {
+            try {
+                fetch(url, target);
+                return;
+            } catch (IOException exception) {
+                last = exception;
+
+                GravisClient.LOGGER.warn(
+                        "Update download {}/{} failed: {} ({})",
+                        attempt,
+                        DOWNLOAD_ATTEMPTS,
+                        exception.getMessage(),
+                        url
+                );
+
+                if (attempt < DOWNLOAD_ATTEMPTS) {
+                    try {
+                        Thread.sleep(1500L);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        throw exception;
+                    }
+                }
+            }
+        }
+
+        throw last == null ? new IOException("Download failed") : last;
+    }
+
+    private static void fetch(String url, Path target) throws IOException {
         HttpURLConnection connection = (HttpURLConnection)
                 URI.create(url).toURL().openConnection();
 
         connection.setConnectTimeout(5000);
         connection.setReadTimeout(20000);
+        connection.setUseCaches(false);
         connection.setRequestProperty("User-Agent", "Gravis/" + Gravis.VERSION);
 
         try {
@@ -261,6 +316,7 @@ public final class UpdateInstaller {
 
             connection.setConnectTimeout(5000);
             connection.setReadTimeout(5000);
+            connection.setUseCaches(false);
 
             try {
                 if (connection.getResponseCode() != 200) {

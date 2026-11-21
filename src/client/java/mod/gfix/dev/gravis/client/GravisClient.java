@@ -104,7 +104,7 @@ public class GravisClient implements ClientModInitializer {
                                 Text.literal(update),
                                 6,
                                 6,
-                                0xFFFF55
+                                0xFFFFFF55
                         );
 
                         context.drawTextWithShadow(
@@ -115,7 +115,7 @@ public class GravisClient implements ClientModInitializer {
                                 ),
                                 6,
                                 18,
-                                0xA0A0A0
+                                0xFFA0A0A0
                         );
                     }
             );
