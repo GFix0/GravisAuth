@@ -105,6 +105,30 @@ public class GravisConfig {
     public int endMessageCooldownSeconds = 5;
 
     /**
+     * Orbital strike rod. Off leaves both the command and the item inert.
+     *
+     * <p>This is the perk polkso asked for: a fishing rod that calls TNT
+     * down on whatever the crosshair is pointing at. The caps below exist
+     * because the mod it replaces spawned 687 TNT entities per click.
+     */
+    public boolean strikeEnabled = true;
+
+    /**
+     * LuckPerms node that grants the rod. Op level 2 still passes, so the
+     * owner can test before the node is assigned.
+     */
+    public String strikePermission = "gravis.perk.strike";
+
+    /** Minimum seconds between two strikes by one player. */
+    public int strikeCooldownSeconds = 30;
+
+    /** Hard cap on TNT entities spawned by one strike. */
+    public int strikeMaxTnt = 120;
+
+    /** How far the rod can reach, in blocks. */
+    public double strikeRange = 256.0;
+
+    /**
      * Greet players on their very first join.
      */
     public boolean firstJoinWelcome = true;
