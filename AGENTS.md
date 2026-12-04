@@ -157,6 +157,25 @@ the eye, which used to stop on grass or water at the shooter's feet).
   `GRAVIS_STRIKE_SELFTEST=1` fires one cannon at 20000/350/20000 and logs
   `cannon spawned=1296 chargedFlag=true`.
 
+## Performance notes
+
+- The dimension is 960 tall, so the noise router has 2.5x the cells of a
+  vanilla world. The 300-block gap is cheap: `final_density` is a
+  `range_choice` on y and returns `-1.0` for `[-364, -64)` without
+  evaluating the terrain noise.
+- `gravis:wasteland_hills` is 2D (`y_scale: 0.0`) and is wrapped in
+  `minecraft:cache_2d`; without the cache it is sampled once per 3D cell,
+  i.e. 27 times per column cell in the Wasteland band.
+- `Wasteland.tick` iterates `world.getPlayers()` directly; it used to copy
+  the list twice per tick.
+- C2ME is enabled on prod (`c2me-fabric-mc1.21.11-0.3.6.0.0.jar`). One
+  module disables itself (chunk serializer vs Architectury); the rest
+  initializes. Rollback is renaming the jar back to `.disabled` and a
+  restart. `sync-chunk-writes=true`, view/simulation distance 8.
+- If a future season is wiped anyway, dropping `min_y` from -576 (the
+  Wasteland body ends around -485) to about -448 removes 128 blocks of
+  column with no visible change.
+
 ## Wasteland caches
 
 `WastelandCaches` places `wastelandCacheCount` (3) small chest ruins at
