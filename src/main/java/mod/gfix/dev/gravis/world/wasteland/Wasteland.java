@@ -432,8 +432,6 @@ public final class Wasteland {
             return;
         }
 
-        MinecraftServer server = world.getServer();
-
         for (ServerPlayerEntity player
                 : new ArrayList<>(world.getPlayers())) {
             if (!inWasteland(player)) {
@@ -441,11 +439,11 @@ public final class Wasteland {
                 continue;
             }
 
-            if (player.getY() < world.getBottomY() + 2) {
-                server.execute(() -> teleportToSpawn(player));
-                continue;
-            }
-
+            /*
+             * The bottom of the Wasteland is a real void: a hole in the
+             * floor bedrock drops the player out of the world rather than
+             * yanking them back to the surface. Nothing is caught here.
+             */
             if (isOwner(player)) {
                 applyBuffs(player);
             } else {

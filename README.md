@@ -137,9 +137,10 @@ generates deeper, and everything under its bedrock is the Wasteland.
 seed, structures and surface. The bedrock floor at `-64..-59` is unchanged.
 Below it is a three-hundred-block empty shaft down to about `y=-365`, then
 the Wasteland itself: rolling mud hills over deepslate, down to the true
-bottom at `-576`. The same x/z, so falling through a hole in the Overworld
-floor is a plain fall into the same world — no teleport, no loading screen,
-no dimension change.
+bottom at `-576`. The bottom is a real void — a hole in the floor bedrock
+drops you out of the world; nothing catches you. The same x/z, so falling
+through a hole in the Overworld floor is a plain fall into the same world —
+no teleport, no loading screen, no dimension change.
 
 **Getting in and out.** Players break the floor themselves (headless
 pistons, boats) and fall. The way out is something the owner built. The
