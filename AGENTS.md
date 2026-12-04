@@ -199,6 +199,15 @@ per `reportCooldownSeconds` (60).
   polkso, no node needed). If `config/gravis.json` predates the perk,
   delete its `strike*` keys: Gson lays the file over the class defaults, so
   an old `"strikeCooldownSeconds": 30` overrides the new 10 s.
+- `/report` needs `INSERT` on `tickets` and `ticket_messages` for the
+  database user; see README setup.
+- Season ops live in `deploy/`: `backup-world.sh` (root, weekly world tar,
+  keeps 4), `gravis-world-backup.cron`, and `minecraft-timeout.conf`
+  (`TimeoutStopSec=45`, `SendSIGKILL=yes`) for the spark shutdown hang.
+  Install with root: script to `/usr/local/bin`, cron to `/etc/cron.d`,
+  drop-in to `/etc/systemd/system/minecraft.service.d/`, then
+  `systemctl daemon-reload`. The script is verified with a fake world and
+  keeps exactly `GRAVIS_BACKUP_KEEP` archives.
 - Moderation: no permanent bans; max 30 days for very bad chat, max 7 days
   for cheating; spawn camping over 10 minutes; 3 warnings = 3–30 day ban;
   warnings expire after 30 days. Possessing a cheat in the pack is a

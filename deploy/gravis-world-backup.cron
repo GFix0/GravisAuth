@@ -1,0 +1,5 @@
+# Gravis SMP - weekly world backup, Monday 04:15.
+# Install as /etc/cron.d/gravis-world-backup (root owns it, mode 644).
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+15 4 * * 1 root /usr/local/bin/gravis-backup-world.sh >> /var/log/gravis-backup.log 2>&1

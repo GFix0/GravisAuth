@@ -72,6 +72,9 @@ public final class WastelandCaches {
 
     private static long nextRefresh;
 
+    /** Last time a deferred refresh was logged, so the log stays quiet. */
+    private static long lastDeferLog;
+
     private static int counter;
 
     private static Path file;
@@ -113,8 +116,35 @@ public final class WastelandCaches {
 
         counter = 0;
 
-        if (System.currentTimeMillis() < nextRefresh) {
+        long now = System.currentTimeMillis();
+
+        if (now < nextRefresh) {
             return;
+        }
+
+        /*
+         * Each site generates a fresh 960-block-high chunk on the server
+         * thread, which is a multi-second hitch on this host. The weekly
+         * refresh waits for an empty server; after a day overdue with
+         * players online it runs anyway rather than never.
+         */
+        if (server.getPlayerManager().getCurrentPlayerCount() > 0) {
+            long overdue = nextRefresh == 0L ? 0L : now - nextRefresh;
+
+            if (overdue < 24L * 60L * 60L * 1000L) {
+                if (now - lastDeferLog > 600_000L) {
+                    lastDeferLog = now;
+                    Gravis.LOGGER.info(
+                            "Wasteland caches: refresh due, waiting for an empty server"
+                    );
+                }
+
+                return;
+            }
+
+            Gravis.LOGGER.warn(
+                    "Wasteland caches: refresh is a day overdue, running with players online"
+            );
         }
 
         ServerWorld world = server.getWorld(World.OVERWORLD);

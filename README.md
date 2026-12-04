@@ -354,7 +354,12 @@ on `gravis.users` and `SELECT, INSERT, UPDATE, DELETE` on
 GRANT SELECT ON gravis.users TO 'gravisauth'@'localhost';
 GRANT SELECT, INSERT, UPDATE, DELETE
   ON gravis.auth_tokens TO 'gravisauth'@'localhost';
+GRANT INSERT ON gravis.tickets TO 'gravisauth'@'localhost';
+GRANT INSERT ON gravis.ticket_messages TO 'gravisauth'@'localhost';
 ```
+
+The last two are for in-game `/report`; without them the command still
+runs and answers that the ticket could not be saved.
 
 The mod bundles the MariaDB JDBC driver and bcrypt, so nothing else has to
 be installed.
