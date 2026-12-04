@@ -152,9 +152,13 @@ where every op is level 4. On prod the `gravis.wasteland.owner` LuckPerms
 node is a second way to name the same person; it is not a way for anyone
 else to become owner. Singleplayer always counts.
 
-**Building.** Only the owner may place or break blocks below the floor;
-everyone else gets "The Wasteland is not yours to shape." There is no
-build node and no op bypass on dev.
+**Building.** Only the owner may place or break blocks below the floor.
+Everyone else is put into adventure mode while they are down there, so
+vanilla itself refuses breaking and placing; their real game mode is
+restored as soon as they come back above the floor. The mod hooks stay as
+a second layer and still answer direct attempts with
+"The Wasteland is not yours to shape." There is no build node and no op
+bypass on dev.
 
 **The owner inside.** Strength I, Saturation and +5 hearts (a persistent
 `max_health` modifier), applied whenever the owner is under the floor and

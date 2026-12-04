@@ -48,6 +48,7 @@ import net.minecraft.util.WorldSavePath;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.GameMode;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldProperties;
 import net.minecraft.world.biome.Biome;
@@ -142,6 +143,14 @@ public final class Wasteland {
             new ConcurrentHashMap<>();
 
     private static final java.util.Map<java.util.UUID, Long> NOTICE =
+            new ConcurrentHashMap<>();
+
+    /**
+     * Non-owner UUID to the game mode they had before the Wasteland put
+     * them into adventure. Restored when they leave. Persisted so a
+     * restart inside the Wasteland does not strand them in adventure.
+     */
+    private static final java.util.Map<String, GameMode> FORCED_GAME_MODE =
             new ConcurrentHashMap<>();
 
     private static Path file;
@@ -310,6 +319,7 @@ public final class Wasteland {
         PENDING_TOTEM.clear();
         SPAWNED.clear();
         TOTEM_COOLDOWN.clear();
+        FORCED_GAME_MODE.clear();
         hasSpawn = false;
         totemGranted = false;
 
@@ -337,6 +347,19 @@ public final class Wasteland {
 
                     if (data.totemCooldown != null) {
                         TOTEM_COOLDOWN.putAll(data.totemCooldown);
+                    }
+
+                    if (data.forcedGameModes != null) {
+                        data.forcedGameModes.forEach((uuid, name) -> {
+                            try {
+                                FORCED_GAME_MODE.put(
+                                        uuid,
+                                        GameMode.valueOf(name)
+                                );
+                            } catch (Exception ignored) {
+                                /* old or hand-edited entry */
+                            }
+                        });
                     }
                 }
             } catch (Exception exception) {
@@ -369,6 +392,11 @@ public final class Wasteland {
         data.pendingTotem = new HashSet<>(PENDING_TOTEM);
         data.spawned = new HashSet<>(SPAWNED);
         data.totemCooldown = new java.util.HashMap<>(TOTEM_COOLDOWN);
+        data.forcedGameModes = new java.util.HashMap<>();
+
+        FORCED_GAME_MODE.forEach(
+                (uuid, mode) -> data.forcedGameModes.put(uuid, mode.name())
+        );
 
         try {
             Files.createDirectories(file.getParent());
@@ -416,10 +444,11 @@ public final class Wasteland {
             /*
              * The buffs are ours and must not follow the owner into
              * another dimension; the depth check only means something in
-             * the Overworld.
+             * the Overworld. A forced adventure mode is undone here too.
              */
             for (ServerPlayerEntity player
                     : new ArrayList<>(world.getPlayers())) {
+                restoreGameMode(player);
                 removeBuffs(player);
             }
 
@@ -428,6 +457,8 @@ public final class Wasteland {
 
         for (ServerPlayerEntity player
                 : new ArrayList<>(world.getPlayers())) {
+            enforceGameMode(player);
+
             if (!inWasteland(player)) {
                 removeBuffs(player);
                 continue;
@@ -443,6 +474,59 @@ public final class Wasteland {
             } else {
                 removeBuffs(player);
             }
+        }
+    }
+
+    /**
+     * Puts every non-owner under the floor into adventure mode, which is
+     * what actually stops block breaking and placing: the vanilla
+     * interaction manager refuses both before any mod event runs. The
+     * owner keeps their normal mode. Leaving restores the saved mode.
+     */
+    private static void enforceGameMode(ServerPlayerEntity player) {
+        if (!Gravis.CONFIG.wastelandEnabled
+                || !inWasteland(player)
+                || isOwner(player)
+                || player.isSpectator()) {
+            restoreGameMode(player);
+            return;
+        }
+
+        String uuid = player.getUuidAsString();
+        GameMode current = player.interactionManager.getGameMode();
+
+        if (!FORCED_GAME_MODE.containsKey(uuid)) {
+            FORCED_GAME_MODE.put(uuid, current);
+            save();
+        }
+
+        if (current != GameMode.ADVENTURE) {
+            player.changeGameMode(GameMode.ADVENTURE);
+        }
+    }
+
+    private static void restoreGameMode(ServerPlayerEntity player) {
+        if (player.isSpectator()) {
+            /*
+             * Do not fight an admin who put the player into spectator.
+             * The saved mode stays until they come back out of it.
+             */
+            return;
+        }
+
+        GameMode original = FORCED_GAME_MODE.remove(
+                player.getUuidAsString()
+        );
+
+        if (original == null) {
+            return;
+        }
+
+        save();
+
+        if (!player.isRemoved()
+                && player.interactionManager.getGameMode() != original) {
+            player.changeGameMode(original);
         }
     }
 
@@ -522,6 +606,7 @@ public final class Wasteland {
         }
 
         sendPayload(player);
+        enforceGameMode(player);
 
         if (!isOwner(player)) {
             return;
@@ -569,6 +654,7 @@ public final class Wasteland {
         }
 
         sendPayload(player);
+        enforceGameMode(player);
 
         if (!isOwner(player)) {
             return;
@@ -600,6 +686,7 @@ public final class Wasteland {
             ServerWorld destination
     ) {
         sendPayload(player);
+        enforceGameMode(player);
 
         if (destination.getRegistryKey().equals(World.OVERWORLD)
                 && player.getY() < ROOF_Y
@@ -955,5 +1042,7 @@ public final class Wasteland {
         Set<String> pendingTotem = new HashSet<>();
         Set<String> spawned = new HashSet<>();
         java.util.Map<String, Long> totemCooldown = new java.util.HashMap<>();
+        java.util.Map<String, String> forcedGameModes =
+                new java.util.HashMap<>();
     }
 }
