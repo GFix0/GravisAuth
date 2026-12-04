@@ -143,8 +143,8 @@ through a hole in the Overworld floor is a plain fall into the same world —
 no teleport, no loading screen, no dimension change.
 
 **Getting in and out.** Players break the floor themselves (headless
-pistons, boats) and fall. The way out is something the owner built. The
-owner can also use `/wasteland out`.
+pistons, boats) and fall. The way out is something the owner built — a
+staircase back up, or a nether portal.
 
 **Who is the owner.** The LuckPerms node `gravis.wasteland.owner`. When
 LuckPerms is present the node is the only source of truth, so op level 4
@@ -183,8 +183,6 @@ world.
 | Command | Who | Effect |
 | --- | --- | --- |
 | `/wasteland` | anyone | status: floor depth, spawn, owner flag |
-| `/wasteland enter` | owner | teleport to the Wasteland spawn |
-| `/wasteland out` | owner | teleport to the Overworld surface |
 | `/wasteland spawn` | owner | set the spawn to where you stand |
 | `/wasteland totem` | owner | hand yourself the totem again |
 

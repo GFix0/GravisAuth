@@ -50,7 +50,6 @@ import net.minecraft.util.WorldSavePath;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.Heightmap;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldProperties;
 import net.minecraft.world.biome.Biome;
@@ -452,47 +451,6 @@ public final class Wasteland {
         }
     }
 
-    /**
-     * Lifts a player to the top of the Overworld at their current x/z.
-     * Used by {@code /wasteland out}; the owner's normal way out is the
-     * staircase they built, and a nether portal goes through the Nether.
-     */
-    private static void exitToSurface(ServerPlayerEntity player) {
-        if (player.isRemoved()) {
-            return;
-        }
-
-        ServerWorld overworld = player.getEntityWorld()
-                .getServer()
-                .getOverworld();
-
-        int x = player.getBlockX();
-        int z = player.getBlockZ();
-
-        int y = overworld.getTopY(
-                Heightmap.Type.MOTION_BLOCKING_NO_LEAVES,
-                x,
-                z
-        ) + 1;
-
-        player.teleport(
-                overworld,
-                x + 0.5D,
-                y,
-                z + 0.5D,
-                Set.of(),
-                player.getYaw(),
-                player.getPitch(),
-                false
-        );
-
-        player.setVelocity(Vec3d.ZERO);
-        player.fallDistance = 0.0D;
-
-        removeBuffs(player);
-        sendPayload(player);
-    }
-
     private static void teleportToSpawn(ServerPlayerEntity player) {
         if (player.isRemoved()) {
             return;
@@ -821,10 +779,6 @@ public final class Wasteland {
         dispatcher.register(
                 CommandManager.literal("wasteland")
                         .executes(Wasteland::infoCommand)
-                        .then(CommandManager.literal("enter")
-                                .executes(Wasteland::enterCommand))
-                        .then(CommandManager.literal("out")
-                                .executes(Wasteland::outCommand))
                         .then(CommandManager.literal("spawn")
                                 .executes(Wasteland::spawnCommand))
                         .then(CommandManager.literal("totem")
@@ -855,63 +809,6 @@ public final class Wasteland {
                 false
         );
 
-        return 1;
-    }
-
-    private static int enterCommand(
-            CommandContext<ServerCommandSource> context
-    ) {
-        ServerPlayerEntity player = player(context);
-
-        if (player == null) {
-            return 0;
-        }
-
-        if (!isOwner(player)) {
-            context.getSource().sendError(Text.literal("Owner only."));
-            return 0;
-        }
-
-        if (inWasteland(player)) {
-            context.getSource().sendError(
-                    Text.literal("You are already there.")
-            );
-            return 0;
-        }
-
-        if (biome() == null) {
-            context.getSource().sendError(
-                    Text.literal("The wasteland worldgen did not load; check the log.")
-            );
-            return 0;
-        }
-
-        teleportToSpawn(player);
-        return 1;
-    }
-
-    private static int outCommand(
-            CommandContext<ServerCommandSource> context
-    ) {
-        ServerPlayerEntity player = player(context);
-
-        if (player == null) {
-            return 0;
-        }
-
-        if (!isOwner(player)) {
-            context.getSource().sendError(Text.literal("Owner only."));
-            return 0;
-        }
-
-        if (!inWasteland(player)) {
-            context.getSource().sendError(
-                    Text.literal("You are not in the Wasteland.")
-            );
-            return 0;
-        }
-
-        exitToSurface(player);
         return 1;
     }
 
