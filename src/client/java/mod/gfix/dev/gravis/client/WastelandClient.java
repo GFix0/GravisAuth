@@ -1,5 +1,7 @@
 package mod.gfix.dev.gravis.client;
 
+import mod.gfix.dev.gravis.world.wasteland.GravisWastelandPayload;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.client.MinecraftClient;
 
 /**
@@ -21,6 +23,18 @@ public final class WastelandClient {
     private static boolean owner;
 
     private WastelandClient() {
+    }
+
+    /**
+     * Registers the payload type on the client. The server registers the
+     * same type in {@code Wasteland.initialize()}, which no longer runs
+     * on a client, and a receiver cannot be registered without it.
+     */
+    public static synchronized void registerPayload() {
+        PayloadTypeRegistry.playS2C().register(
+                GravisWastelandPayload.TYPE,
+                GravisWastelandPayload.CODEC
+        );
     }
 
     public static void setOwner(boolean value) {

@@ -79,7 +79,12 @@ public final class GravisNetworking {
     private GravisNetworking() {
     }
 
-    public static void initialize() {
+    /**
+     * Payload types only. This runs on both sides: the client decodes the
+     * server's challenge, the server decodes the answer. Registering the
+     * type twice would throw, so it is separate from the server handlers.
+     */
+    public static void initializeTypes() {
         PayloadTypeRegistry.configurationS2C().register(
                 GravisPayload.TYPE,
                 GravisPayload.CODEC
@@ -89,7 +94,13 @@ public final class GravisNetworking {
                 GravisPayload.TYPE,
                 GravisPayload.CODEC
         );
+    }
 
+    /**
+     * The server half of the handshake. Only a dedicated server registers
+     * this, so a singleplayer world has no authentication gate at all.
+     */
+    public static void initializeServer() {
         ServerConfigurationNetworking.registerGlobalReceiver(
                 GravisPayload.TYPE,
                 (payload, context) -> {

@@ -3,6 +3,27 @@
 Fabric server-side authentication for the Gravis SMP. The server runs in
 offline mode; this mod replaces Mojang session auth with a Gravis account.
 
+## Client, singleplayer and dedicated server
+
+The same jar goes on both sides, but it does not do the same thing:
+
+- **Dedicated server** (`EnvType.SERVER`): everything in this document.
+  The worldgen overrides are a nested mod, `gravis-wasteland-data`,
+  declared `"environment": "server"`; Fabric loads it only here, so the
+  deep Overworld, the Wasteland biome and its ores exist only on servers.
+- **Client**: only client things — the login screen and saved accounts,
+  the configuration-phase challenge, skins, team glow, the Wasteland owner
+  flag and the update check. The main initializer registers the payload
+  types and returns (`Gravis: client install, server features stay off.`),
+  so no commands, events, database access, caches or reports are
+  registered.
+- **Singleplayer**: the client is still `EnvType.CLIENT`, so the
+  integrated server gets none of the above and no Wasteland data. A
+  singleplayer world is vanilla.
+- The three worldgen mixins (`MultiNoiseBiomeSourceMixin`,
+  `BiomeSourceMixin`, `AquiferSamplerMixin`) return immediately unless
+  `Gravis.isDedicatedServer()` is true.
+
 ## How it works
 
 1. The client connects and reaches the **configuration** phase. The server

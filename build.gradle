@@ -47,7 +47,32 @@ repositories {
     // for more information about repositories.
 }
 
+/*
+ * The worldgen overrides are a nested mod marked "environment": "server".
+ * Fabric only loads a nested mod whose environment matches, so a client -
+ * and therefore any singleplayer world - never sees the deep Overworld,
+ * the Wasteland biome or its ores. Dedicated servers get all of it.
+ */
+tasks.register('wastelandDataJar', Jar) {
+    archiveFileName = 'gravis-wasteland-data.jar'
+    destinationDirectory = layout.buildDirectory.dir('nested')
+
+    from('src/wastelandData/resources') {
+        filesMatching('fabric.mod.json') {
+            expand 'version': project.version
+        }
+    }
+}
+
 dependencies {
+    /*
+     * The server-only data mod is nested in the built jar. In a dev run
+     * the main jar is not used, so put it on the runtime classpath as a
+     * plain mod; Fabric then applies the same environment filter, which
+     * makes runServer/runClient a real test of the gating.
+     */
+    modRuntimeOnly files(tasks.named('wastelandDataJar'))
+
     // To change the versions see the gradle.properties file
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
     mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
@@ -119,6 +144,14 @@ java {
 jar {
     from("LICENSE") {
         rename { "${it}_${project.archives_base_name}" }
+    }
+
+    /*
+     * The nested server-only data mod: a jar inside META-INF/jars with its
+     * own fabric.mod.json declaring "environment": "server".
+     */
+    from(tasks.named('wastelandDataJar')) {
+        into 'META-INF/jars'
     }
 }
 

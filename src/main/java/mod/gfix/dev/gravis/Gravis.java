@@ -1,5 +1,6 @@
 package mod.gfix.dev.gravis;
 
+import net.fabricmc.api.EnvType;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.block.EndPortalBlock;
@@ -65,6 +66,18 @@ public class Gravis implements ModInitializer {
 
     public static GravisConfig CONFIG;
 
+    /**
+     * True only on a dedicated server. A client - and therefore the
+     * integrated server of a singleplayer world - is CLIENT, which is how
+     * the mod keeps singleplayer vanilla: no commands, no auth gate, no
+     * Wasteland controller, and no worldgen data (that lives in a nested
+     * mod declared {@code environment: server}).
+     */
+    public static boolean isDedicatedServer() {
+        return FabricLoader.getInstance().getEnvironmentType()
+                == EnvType.SERVER;
+    }
+
     @Override
     public void onInitialize() {
         LOGGER.info("Gravis has loaded!");
@@ -82,57 +95,78 @@ public class Gravis implements ModInitializer {
         LOGGER.info("Gravis {} server functionality enabled: {}",
                 VERSION, CONFIG.enabled);
 
+        boolean dedicated = isDedicatedServer();
+
         /*
          * Force the transformed classes to load now. Mixin applies its
          * injections at class-load time, so a bad injection point should
          * stop the server at startup instead of disconnecting players
-         * during the first login.
+         * during the first login. Only a dedicated server runs any of
+         * these; a client never needs the check.
          */
-        try {
-            ClassLoader loader = Gravis.class.getClassLoader();
+        if (dedicated) {
+            try {
+                ClassLoader loader = Gravis.class.getClassLoader();
 
-            /*
-             * Use class literals, not string names: Loom remaps literals to
-             * the production intermediary names, while a hard-coded Yarn
-             * name would not resolve on a real server.
-             *
-             * initialize=false keeps the check side-effect free.
-             */
-            Class.forName(
-                    ServerConfigurationNetworkHandler.class.getName(),
-                    false,
-                    loader
-            );
-            Class.forName(
-                    ServerCommonNetworkHandler.class.getName(),
-                    false,
-                    loader
-            );
-            Class.forName(
-                    EndPortalBlock.class.getName(),
-                    false,
-                    loader
-            );
-            Class.forName(
-                    DamageTracker.class.getName(),
-                    false,
-                    loader
-            );
-            Class.forName(
-                    ServerPlayNetworkHandler.class.getName(),
-                    false,
-                    loader
-            );
-            LOGGER.info("Gravis mixin targets loaded successfully.");
-        } catch (Throwable throwable) {
-            LOGGER.error("Gravis mixins failed to apply.", throwable);
-            throw new RuntimeException(
-                    "Gravis mixins failed to apply",
-                    throwable
-            );
+                /*
+                 * Use class literals, not string names: Loom remaps literals
+                 * to the production intermediary names, while a hard-coded
+                 * Yarn name would not resolve on a real server.
+                 *
+                 * initialize=false keeps the check side-effect free.
+                 */
+                Class.forName(
+                        ServerConfigurationNetworkHandler.class.getName(),
+                        false,
+                        loader
+                );
+                Class.forName(
+                        ServerCommonNetworkHandler.class.getName(),
+                        false,
+                        loader
+                );
+                Class.forName(
+                        EndPortalBlock.class.getName(),
+                        false,
+                        loader
+                );
+                Class.forName(
+                        DamageTracker.class.getName(),
+                        false,
+                        loader
+                );
+                Class.forName(
+                        ServerPlayNetworkHandler.class.getName(),
+                        false,
+                        loader
+                );
+                LOGGER.info("Gravis mixin targets loaded successfully.");
+            } catch (Throwable throwable) {
+                LOGGER.error("Gravis mixins failed to apply.", throwable);
+                throw new RuntimeException(
+                        "Gravis mixins failed to apply",
+                        throwable
+                );
+            }
         }
 
-        GravisNetworking.initialize();
+        /*
+         * Payload types are shared: the client must decode the server's
+         * challenge and the server must decode the answer. Everything
+         * else is server-side and is not registered on a client at all,
+         * so a singleplayer world gets no commands, no caches, no auth
+         * gate and no Wasteland controller.
+         */
+        GravisNetworking.initializeTypes();
+
+        if (!dedicated) {
+            LOGGER.info(
+                    "Gravis: client install, server features stay off."
+            );
+            return;
+        }
+
+        GravisNetworking.initializeServer();
         SkinSync.initialize();
 
         PlayerAccounts.initialize();
@@ -164,10 +198,9 @@ public class Gravis implements ModInitializer {
         EndGate.initialize();
 
         /*
-         * The wasteland ships as a built-in datapack, so its feature
-         * types must exist before the server builds the world, and the
-         * commands/teleports must work in singleplayer even when the
-         * server side of the mod is switched off.
+         * Feature types must exist before the server builds the world.
+         * The data pack they belong to lives in the nested server-only
+         * jar, so a client never sees it.
          */
         WastelandFeatures.initialize();
         Wasteland.initialize();

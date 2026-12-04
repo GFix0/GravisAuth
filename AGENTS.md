@@ -174,6 +174,32 @@ per `reportCooldownSeconds` (60).
   optional second name through LuckPerms. Singleplayer counts. A rod held
   by anyone else does nothing.
 
+## Environment split (client vs dedicated)
+
+The mod is installed on clients and on the server, and the two must not
+share behaviour:
+
+- `Gravis.isDedicatedServer()` (`FabricLoader.getEnvironmentType() ==
+  SERVER`) is the gate. In `Gravis.onInitialize`, a client registers the
+  payload types (`GravisNetworking.initializeTypes()`), logs
+  `Gravis: client install, server features stay off.` and returns. Every
+  server initializer (auth, DB, commands, teams, moderation, strike,
+  reports, Wasteland, caches) is registered only after that gate.
+- Never register a server command or event before the gate, and never
+  assume the integrated server is a server. Singleplayer is CLIENT.
+- **All of `src/wastelandData/resources/data` belongs to a nested mod**
+  (`gravis-wasteland-data`, `environment: server`). It is built by the
+  `wastelandDataJar` task, nested by the `jar` task into
+  `META-INF/jars/…` and listed in `fabric.mod.json` `jars`. Do not move
+  those files back into `src/main/resources`: a client would then load
+  the deep Overworld and the Wasteland in singleplayer.
+- In dev runs the main jar is not used, so the same nested jar is put on
+  the classpath with `modRuntimeOnly`; Fabric applies the same
+  environment filter, which makes `runServer`/`runClient` a real test.
+- The worldgen mixins check `isDedicatedServer()` at the injection head.
+  Do not gate them on `CONFIG.enabled`: the data pack loads on any
+  dedicated server, so the biome hook must run there too.
+
 ## Testing
 
 - Self-test checks: floor `-576`, height `960`, bedrock at `-64`, the

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "gravis-wasteland-data",
+  "version": "${version}",
+  "name": "Gravis Wasteland data",
+  "description": "Worldgen overrides (deep Overworld, Wasteland biome, ores) that must only exist on dedicated servers.",
+  "license": "GPL-3.0",
+  "environment": "server",
+  "depends": {
+    "fabricloader": ">=0.19.3"
+  }
+}

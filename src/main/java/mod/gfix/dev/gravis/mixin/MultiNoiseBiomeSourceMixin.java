@@ -46,6 +46,10 @@ public abstract class MultiNoiseBiomeSourceMixin {
             MultiNoiseUtil.MultiNoiseSampler sampler,
             CallbackInfoReturnable<RegistryEntry<Biome>> callback
     ) {
+        if (!Gravis.isDedicatedServer()) {
+            return;
+        }
+
         if (y >= GRAVIS_ROOF_QUART) {
             return;
         }

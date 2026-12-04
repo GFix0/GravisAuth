@@ -1,5 +1,6 @@
 package mod.gfix.dev.gravis.mixin;
 
+import mod.gfix.dev.gravis.Gravis;
 import mod.gfix.dev.gravis.world.wasteland.Wasteland;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
@@ -31,6 +32,10 @@ public abstract class AquiferSamplerMixin {
             double density,
             CallbackInfoReturnable<BlockState> callback
     ) {
+        if (!Gravis.isDedicatedServer()) {
+            return;
+        }
+
         if (density > 0.0D || pos.blockY() >= Wasteland.ROOF_Y) {
             return;
         }

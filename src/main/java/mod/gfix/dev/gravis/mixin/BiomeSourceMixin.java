@@ -37,6 +37,10 @@ public abstract class BiomeSourceMixin {
     private void gravis$includeWasteland(
             CallbackInfoReturnable<Set<RegistryEntry<Biome>>> callback
     ) {
+        if (!Gravis.isDedicatedServer()) {
+            return;
+        }
+
         if (!((Object) this instanceof MultiNoiseBiomeSource source)) {
             return;
         }

@@ -20,6 +20,7 @@
       "mod.gfix.dev.gravis.client.GravisModMenuIntegration"
     ]
   },
+  "jars": [ { "file": "META-INF/jars/gravis-wasteland-data.jar" } ],
   "mixins": [
     "gravis.mixins.json",
     {

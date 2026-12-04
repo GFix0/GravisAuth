@@ -30,6 +30,7 @@ public class GravisClient implements ClientModInitializer {
 
         SkinSync.registerPayload();
         TeamGlow.registerPayload();
+        WastelandClient.registerPayload();
 
         ClientConfigurationNetworking.registerGlobalReceiver(
                 GravisPayload.TYPE,
