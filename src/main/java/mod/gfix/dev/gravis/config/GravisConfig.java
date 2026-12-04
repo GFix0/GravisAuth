@@ -137,18 +137,19 @@ public class GravisConfig {
     public boolean wastelandEnabled = true;
 
     /**
-     * LuckPerms node that makes somebody the wasteland owner: spawn,
-     * commands, building and the totem. Singleplayer always counts as
-     * the owner.
+     * Account name that owns the wasteland: spawn, commands, building and
+     * the totem. This is the hard owner check and works on the offline
+     * dev server too, where op level 4 is shared by several accounts.
+     * Singleplayer always counts as the owner.
      */
-    public String wastelandOwnerPermission = "gravis.wasteland.owner";
+    public String wastelandOwnerName = "GFix0";
 
     /**
-     * LuckPerms node that grants building without being the owner. The
-     * dimension is open to fall into; this only lets somebody else put
-     * blocks back.
+     * Optional extra owner through LuckPerms. The name above is always
+     * enough; this only exists so ownership can be moved without editing
+     * the config. Leave it to one account.
      */
-    public String wastelandBuildPermission = "gravis.wasteland.build";
+    public String wastelandOwnerPermission = "gravis.wasteland.owner";
 
     /**
      * Send the owner to the wasteland spawn on their first join of the

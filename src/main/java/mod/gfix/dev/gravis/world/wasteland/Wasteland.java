@@ -20,8 +20,6 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.block.entity.BlockEntity;
-import net.minecraft.command.permission.Permission;
-import net.minecraft.command.permission.PermissionLevel;
 import net.minecraft.entity.attribute.EntityAttributeInstance;
 import net.minecraft.entity.attribute.EntityAttributeModifier;
 import net.minecraft.entity.attribute.EntityAttributes;
@@ -270,19 +268,20 @@ public final class Wasteland {
             return true;
         }
 
-        /*
-         * On the real server the LuckPerms node is the only source of
-         * truth: op level 4 is shared by several accounts and the
-         * wasteland belongs to one person. The op check is the fallback
-         * for a dev server without LuckPerms, where there is no node.
-         */
-        if (LuckPermsCompat.isAvailable()) {
-            return hasNode(player, Gravis.CONFIG.wastelandOwnerPermission);
+        String name = Gravis.CONFIG.wastelandOwnerName;
+
+        if (name != null
+                && name.equalsIgnoreCase(player.getGameProfile().name())) {
+            return true;
         }
 
-        return player.getPermissions().hasPermission(
-                new Permission.Level(PermissionLevel.OWNERS)
-        );
+        /*
+         * The account name above is the hard check and works on the
+         * offline dev server where every op is level 4. The LuckPerms
+         * node is only a second way to name the same person on prod.
+         */
+        return LuckPermsCompat.isAvailable()
+                && hasNode(player, Gravis.CONFIG.wastelandOwnerPermission);
     }
 
     public static boolean mayBuild(ServerPlayerEntity player) {
@@ -290,11 +289,7 @@ public final class Wasteland {
             return true;
         }
 
-        if (isOwner(player)) {
-            return true;
-        }
-
-        return hasNode(player, Gravis.CONFIG.wastelandBuildPermission);
+        return isOwner(player);
     }
 
     private static boolean hasNode(ServerPlayerEntity player, String node) {

@@ -146,14 +146,15 @@ no teleport, no loading screen, no dimension change.
 pistons, boats) and fall. The way out is something the owner built — a
 staircase back up, or a nether portal.
 
-**Who is the owner.** The LuckPerms node `gravis.wasteland.owner`. When
-LuckPerms is present the node is the only source of truth, so op level 4
-does not make somebody an owner on the real server. Singleplayer, and a
-dev server without LuckPerms, fall back to op level 4.
+**Who is the owner.** The account name in `wastelandOwnerName` (default
+`GFix0`). This is the hard check and works on the offline dev server too,
+where every op is level 4. On prod the `gravis.wasteland.owner` LuckPerms
+node is a second way to name the same person; it is not a way for anyone
+else to become owner. Singleplayer always counts.
 
-**Building.** Only the owner may place or break blocks; everyone else
-gets "The Wasteland is not yours to shape." The node
-`gravis.wasteland.build` grants building without ownership.
+**Building.** Only the owner may place or break blocks below the floor;
+everyone else gets "The Wasteland is not yours to shape." There is no
+build node and no op bypass on dev.
 
 **The owner inside.** Strength I, Saturation and +5 hearts (a persistent
 `max_health` modifier), applied whenever the owner is under the floor and
@@ -219,9 +220,9 @@ ancient debris than the Nether).
 
 **Config.** `wastelandEnabled` turns the controller off (spawn, buffs,
 build lock, totem); the worldgen itself is baked into the world and stays.
-`wastelandOwnerPermission` and `wastelandBuildPermission` are the
-LuckPerms nodes; `wastelandOwnerSpawn` controls the first-join and death
-teleport.
+`wastelandOwnerName` is the hard owner check (default `GFix0`);
+`wastelandOwnerPermission` is an optional extra LuckPerms grant;
+`wastelandOwnerSpawn` controls the first-join and death teleport.
 
 **Self-test.** `GRAVIS_WASTELAND_SELFTEST=1` makes the server check the
 Overworld height, the item and curse registries, the totem stack, the
@@ -257,8 +258,8 @@ the first start, so an upgrade keeps its database credentials):
   "firstJoinWelcome": true,
   "updateCheck": true,
   "wastelandEnabled": true,
+  "wastelandOwnerName": "GFix0",
   "wastelandOwnerPermission": "gravis.wasteland.owner",
-  "wastelandBuildPermission": "gravis.wasteland.build",
   "wastelandOwnerSpawn": true,
   "database": {
     "host": "127.0.0.1",
