@@ -57,6 +57,13 @@ tasks.register('wastelandDataJar', Jar) {
     archiveFileName = 'gravis-wasteland-data.jar'
     destinationDirectory = layout.buildDirectory.dir('nested')
 
+    /*
+     * The version is expanded into fabric.mod.json, so it has to be a
+     * task input; otherwise a bumped build reuses the previous jar and the
+     * nested mod reports the old version.
+     */
+    inputs.property('version', project.version)
+
     from('src/wastelandData/resources') {
         filesMatching('fabric.mod.json') {
             expand 'version': project.version
