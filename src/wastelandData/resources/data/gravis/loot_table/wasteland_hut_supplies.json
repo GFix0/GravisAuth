@@ -81,11 +81,26 @@
       "entries": [
         {
           "type": "minecraft:item",
-          "name": "minecraft:oak_planks",
+          "name": "minecraft:pale_oak_planks",
           "functions": [
             {
               "function": "minecraft:set_count",
               "count": { "type": "minecraft:uniform", "min": 32, "max": 64 }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "minecraft:pale_oak_log",
+          "functions": [
+            {
+              "function": "minecraft:set_count",
+              "count": { "type": "minecraft:uniform", "min": 16, "max": 32 }
             }
           ]
         }

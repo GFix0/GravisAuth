@@ -40,6 +40,15 @@
                 "minecraft:mending": 1
               },
               "add": false
+            },
+            {
+              "function": "minecraft:set_components",
+              "components": {
+                "minecraft:trim": {
+                  "material": "minecraft:amethyst",
+                  "pattern": "minecraft:eye"
+                }
+              }
             }
           ]
         }
@@ -147,7 +156,7 @@
               "function": "minecraft:set_enchantments",
               "enchantments": {
                 "minecraft:efficiency": 5,
-                "minecraft:fortune": 3,
+                "minecraft:silk_touch": 1,
                 "minecraft:unbreaking": 3,
                 "minecraft:mending": 1
               },
