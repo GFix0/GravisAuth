@@ -149,8 +149,9 @@ use `/team` for player teams instead.
 
 ## Orbital strike
 
-`/strike nuke [player]` and `/strike stab [player]` give a one-use fishing
-rod named **Nuke** or **Stab** in plain white. Only the account in
+`/strike nuke [player]`, `/strike stab [player]` and
+`/strike cannon [player]` give a one-use fishing rod named **Nuke**,
+**Stab** or **Cannon** in plain white. Only the account in
 `strikeOwnerName` — **polkso** — may run the command or fire a rod; op
 level no longer passes, and `strikeOwnerPermission` is an optional second
 name through LuckPerms. Giving a rod to someone else needs an operator, so
@@ -173,15 +174,21 @@ A rod keeps the fishing rod's normal 64 max durability but starts at 63
 damage — one point left, bar almost empty — and breaks on the strike with
 the vanilla sound. `strike_used` is set before that, so a rod that somehow
 survives (say, in creative) cannot fire twice. The rods are not enchanted
-and carry no glint. A player may receive 36 Nuke and 36
-Stab rods per rolling 5 days, stored in `gravis-strike.json`; the
-10-second cooldown is the vanilla item-cooldown group, so it shows the
-same overlay as an ender pearl and is shared by both flavours.
+and carry no glint. There is no cooldown any more: the one-use durability
+and the quota are the limit. A player may receive 36 Nuke, 36 Stab and
+**3 Cannon** rods per rolling 5 days, stored in `gravis-strike.json`.
 
-`/strike info` prints what is left of both budgets and, when a flavour is
-spent, how long until the oldest rod ages out of the window. A column of
-end-rod particles marks the fall from the sky for the nuke's three seconds,
-and a beacon charge plays under the thunder when a rod fires.
+**Cannon** is the datapack's blue wither skull bombardment: a 12x12 grid
+of horizontal velocities (-1.65 to 1.65, step 0.3) times nine vertical
+layers, spawned 70 blocks above the aim. All 1296 skulls are charged
+(`dangerous:1b`), which is the blue wither skull, and the nine layers
+arrive in waves. `strikeCannonMaxSkulls` caps it; the cannon is billed at
+three rods per window.
+
+`/strike info` prints what is left of all three budgets and, when a
+flavour is spent, how long until the oldest rod ages out of the window.
+The nuke no longer draws a particle beam; the stab keeps its short impact
+flash, and a beacon charge plays when a rod fires.
 
 ## The Wasteland
 

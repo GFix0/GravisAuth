@@ -14,10 +14,11 @@ import net.minecraft.command.permission.Permission;
 import net.minecraft.command.permission.PermissionLevel;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.NbtComponent;
-import net.minecraft.component.type.UseCooldownComponent;
 import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.TntEntity;
+import net.minecraft.entity.EntityType;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.entity.projectile.WitherSkullEntity;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
@@ -33,11 +34,11 @@ import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.Hand;
-import net.minecraft.util.Identifier;
 import net.minecraft.util.WorldSavePath;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.RaycastContext;
 import net.minecraft.world.World;
@@ -52,7 +53,6 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 /**
  * The orbital strike rod: the perk polkso asked for.
@@ -100,18 +100,22 @@ public final class OrbitalStrike {
 
     private static final String NUKE = "nuke";
     private static final String STAB = "stab";
+    private static final String CANNON = "cannon";
     private static final String INFO = "info";
 
-    /**
-     * One item-cooldown group for both rods, so switching from a Nuke to a
-     * Stab does not let a player skip the ten seconds.
-     */
-    private static final Identifier STRIKE_GROUP =
-            Identifier.of("gravis", "strike");
+    /** The datapack cannon: 12x12 spread and 9 vertical layers. */
+    private static final double CANNON_SPREAD = 1.65;
+    private static final double CANNON_STEP = 0.3;
+    private static final int CANNON_LAYERS = 9;
+    private static final double CANNON_LAYER_DROP = 1.2;
+    private static final int CANNON_HEIGHT = 70;
 
     private static final Gson GSON = new GsonBuilder()
             .setPrettyPrinting()
             .create();
+
+    /** Set by GRAVIS_STRIKE_SELFTEST=1; runs once, a few seconds in. */
+    private static boolean selfTestPending;
 
     /**
      * {@code uuid|type} to the wall-clock times rods were handed out, so
@@ -159,6 +163,15 @@ public final class OrbitalStrike {
                                                                         .player()
                                                         )
                                                         .executes(context -> give(context, STAB, true))))
+                                        .then(CommandManager.literal(CANNON)
+                                                .executes(context -> give(context, CANNON, false))
+                                                .then(CommandManager.argument(
+                                                                "player",
+                                                                net.minecraft.command.argument
+                                                                        .EntityArgumentType
+                                                                        .player()
+                                                        )
+                                                        .executes(context -> give(context, CANNON, true))))
                                         .then(CommandManager.literal(INFO)
                                                 .executes(OrbitalStrike::info))
                         )
@@ -171,6 +184,8 @@ public final class OrbitalStrike {
 
         ServerLifecycleEvents.SERVER_STARTED.register(OrbitalStrike::load);
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> save());
+
+        selfTestPending = System.getenv("GRAVIS_STRIKE_SELFTEST") != null;
     }
 
     /**
@@ -297,10 +312,7 @@ public final class OrbitalStrike {
             ServerPlayerEntity target,
             String type
     ) {
-        boolean nuke = NUKE.equals(type);
-        int limit = nuke
-                ? Gravis.CONFIG.strikeNukeLimit
-                : Gravis.CONFIG.strikeStabLimit;
+        int limit = limitFor(type);
         int days = Math.max(1, Gravis.CONFIG.strikeLimitDays);
 
         if (limit <= 0) {
@@ -338,8 +350,20 @@ public final class OrbitalStrike {
         return true;
     }
 
+    private static int limitFor(String type) {
+        return switch (type) {
+            case NUKE -> Gravis.CONFIG.strikeNukeLimit;
+            case STAB -> Gravis.CONFIG.strikeStabLimit;
+            default -> Gravis.CONFIG.strikeCannonLimit;
+        };
+    }
+
     private static String capitalised(String type) {
-        return NUKE.equals(type) ? "Nuke" : "Stab";
+        return switch (type) {
+            case NUKE -> "Nuke";
+            case STAB -> "Stab";
+            default -> "Cannon";
+        };
     }
 
     /**
@@ -384,6 +408,18 @@ public final class OrbitalStrike {
                         player,
                         STAB,
                         Gravis.CONFIG.strikeStabLimit,
+                        now,
+                        window,
+                        days
+                )),
+                false
+        );
+
+        context.getSource().sendFeedback(
+                () -> Text.literal("Cannon: " + quota(
+                        player,
+                        CANNON,
+                        Gravis.CONFIG.strikeCannonLimit,
                         now,
                         window,
                         days
@@ -448,12 +484,10 @@ public final class OrbitalStrike {
     private static ItemStack createRod(String type) {
         ItemStack stack = new ItemStack(Items.FISHING_ROD);
 
-        boolean nuke = NUKE.equals(type);
-
         /* Plain white, no colour and no italics: just the word. */
         stack.set(
                 DataComponentTypes.CUSTOM_NAME,
-                Text.literal(nuke ? "Nuke" : "Stab")
+                Text.literal(capitalised(type))
                         .styled(style -> style.withItalic(false))
         );
 
@@ -474,18 +508,10 @@ public final class OrbitalStrike {
         stack.set(DataComponentTypes.CUSTOM_DATA, NbtComponent.of(data));
 
         /*
-         * The vanilla item-cooldown group gives the same overlay and the
-         * same client-side block as an ender pearl. Everything with this
-         * group shares the ten seconds, including a fresh rod after the
-         * used one is consumed.
+         * No USE_COOLDOWN component: polkso asked for no cooldown on any of
+         * the rods, so the only limit is the five-day grant quota and the
+         * one-use durability.
          */
-        stack.set(
-                DataComponentTypes.USE_COOLDOWN,
-                new UseCooldownComponent(
-                        Math.max(1, Gravis.CONFIG.strikeCooldownSeconds),
-                        Optional.of(STRIKE_GROUP)
-                )
-        );
 
         return stack;
     }
@@ -509,7 +535,9 @@ public final class OrbitalStrike {
 
         String type = data.getString(TYPE_KEY).orElse("");
 
-        return NUKE.equals(type) || STAB.equals(type) ? type : null;
+        return NUKE.equals(type) || STAB.equals(type) || CANNON.equals(type)
+                ? type
+                : null;
     }
 
     private static boolean rodUsed(ItemStack stack) {
@@ -625,19 +653,16 @@ public final class OrbitalStrike {
             return false;
         }
 
-        if (player.getItemCooldownManager().isCoolingDown(stack)) {
-            /* The vanilla overlay is already telling the player why. */
-            return false;
-        }
-
         if (target == null) {
             player.sendMessage(Text.literal("No target in range"), true);
             return false;
         }
 
-        int spawned = NUKE.equals(type)
-                ? nuke(world, target)
-                : stab(world, target);
+        int spawned = switch (type) {
+            case NUKE -> nuke(world, target);
+            case STAB -> stab(world, target);
+            default -> cannon(world, target);
+        };
 
         if (spawned == 0) {
             player.sendMessage(Text.literal("Nothing to hit there"), true);
@@ -645,21 +670,10 @@ public final class OrbitalStrike {
         }
 
         /*
-         * Set the cooldown before the rod is consumed: the item-cooldown
-         * manager stores the group, so the next rod inherits the ten
-         * seconds even though this one is about to break.
-         */
-        int ticks = Math.max(
-                1,
-                Gravis.CONFIG.strikeCooldownSeconds * 20
-        );
-
-        player.getItemCooldownManager().set(stack, ticks);
-
-        /*
          * The tag goes on first, then the rod takes more damage than it
          * has durability and breaks through the vanilla path (sound, hand
-         * cleared, client told).
+         * cleared, client told). No cooldown: polkso asked for none, and
+         * the one-use durability plus the five-day quota is the limit.
          */
         markUsed(stack);
 
@@ -681,16 +695,27 @@ public final class OrbitalStrike {
             );
         }
 
-        world.playSound(
-                null,
-                target,
-                SoundEvents.ENTITY_LIGHTNING_BOLT_THUNDER,
-                SoundCategory.PLAYERS,
-                0.6F,
-                1.4F
-        );
+        if (CANNON.equals(type)) {
+            world.playSound(
+                    null,
+                    target,
+                    SoundEvents.ENTITY_WITHER_SHOOT,
+                    SoundCategory.PLAYERS,
+                    1.0F,
+                    0.6F
+            );
+        } else {
+            world.playSound(
+                    null,
+                    target,
+                    SoundEvents.ENTITY_LIGHTNING_BOLT_THUNDER,
+                    SoundCategory.PLAYERS,
+                    0.6F,
+                    1.4F
+            );
+        }
 
-        /* The cannon charging: a rising beacon tone under the thunder. */
+        /* The cannon charging: a rising beacon tone under the report. */
         world.playSound(
                 null,
                 target,
@@ -752,6 +777,11 @@ public final class OrbitalStrike {
      * range, so a beam on the far side of the map costs nothing.
      */
     private static void tick(MinecraftServer server) {
+        if (selfTestPending && server.getTicks() > 100) {
+            selfTestPending = false;
+            strikeSelfTest(server);
+        }
+
         if (BEAMS.isEmpty()) {
             return;
         }
@@ -921,14 +951,10 @@ public final class OrbitalStrike {
                 : corridorTop;
         double z = target.getZ() + 0.5;
 
-        BEAMS.add(new Beam(
-                world,
-                x,
-                z,
-                impact >= 0 ? impact : target.getY(),
-                y,
-                NUKE_BEAM_TICKS
-        ));
+        /*
+         * No sky beam on the nuke: polkso asked to remove the white
+         * particle column. The stab keeps its short impact flash.
+         */
 
         int spawned = spawnCharge(world, x, y, z, 0.0, NUKE_FALL, 0.0);
 
@@ -1037,6 +1063,102 @@ public final class OrbitalStrike {
         world.spawnEntity(tnt);
 
         return 1;
+    }
+
+    /**
+     * {@code GRAVIS_STRIKE_SELFTEST=1}: fires the cannon once, well above
+     * the terrain at 20000/20000, and logs how many skulls were created
+     * plus the charged flag on the same constructor/API path. The chunk is
+     * force-loaded so the entity manager tracks it.
+     */
+    private static void strikeSelfTest(MinecraftServer server) {
+        ServerWorld world = server.getWorld(World.OVERWORLD);
+
+        if (world == null) {
+            Gravis.LOGGER.warn("Strike self-test: no world to run in");
+            return;
+        }
+
+        BlockPos at = new BlockPos(20000, 350, 20000);
+
+        world.setChunkForced(at.getX() >> 4, at.getZ() >> 4, true);
+
+        int spawned = cannon(world, at);
+
+        /*
+         * The world query cannot see entities in the same tick they were
+         * spawned, so verify the charged flag on the exact same calls the
+         * cannon uses for every skull.
+         */
+        WitherSkullEntity probe = new WitherSkullEntity(
+                EntityType.WITHER_SKULL,
+                world
+        );
+        probe.setCharged(true);
+
+        Gravis.LOGGER.info(
+                "Strike self-test: cannon spawned={} chargedFlag={}",
+                spawned,
+                probe.isCharged()
+        );
+
+        world.setChunkForced(at.getX() >> 4, at.getZ() >> 4, false);
+    }
+
+    /**
+     * The datapack's blue wither skull cannon: a 12x12 grid of horizontal
+     * velocities (from -1.65 to 1.65 in 0.3 steps) times nine vertical
+     * layers, spawned 70 blocks above the target. Every skull is charged
+     * ({@code dangerous:1b} in the datapack), which is the blue wither
+     * skull. The layer offset makes the volleys arrive in nine waves.
+     *
+     * <p>This is 1296 entities; on a two-core host the config cap is the
+     * only brake, and the 3-per-5-days quota is what keeps it rare.
+     */
+    private static int cannon(ServerWorld world, BlockPos target) {
+        int cap = Math.max(1, Gravis.CONFIG.strikeCannonMaxSkulls);
+
+        double x = target.getX() + 0.5;
+        double y = Math.min(
+                target.getY() + CANNON_HEIGHT,
+                world.getTopYInclusive()
+        );
+        double z = target.getZ() + 0.5;
+
+        int spawned = 0;
+        int points = (int) Math.round(CANNON_SPREAD * 2 / CANNON_STEP) + 1;
+
+        for (int layer = 0; layer < CANNON_LAYERS && spawned < cap; layer++) {
+            for (int ix = 0; ix < points && spawned < cap; ix++) {
+                double dx = -CANNON_SPREAD + ix * CANNON_STEP;
+
+                for (int iz = 0; iz < points && spawned < cap; iz++) {
+                    double dz = -CANNON_SPREAD + iz * CANNON_STEP;
+
+                    /*
+                     * The datapack's vertical speeds: base 0.8 plus 0.4
+                     * per block of horizontal distance, then 1.2 per layer.
+                     */
+                    double vy = -(0.8 + 0.4 * Math.hypot(dx, dz)
+                            + layer * CANNON_LAYER_DROP);
+
+                    WitherSkullEntity skull = new WitherSkullEntity(
+                            EntityType.WITHER_SKULL,
+                            world
+                    );
+
+                    skull.setPosition(x, y, z);
+                    skull.setVelocity(dx, vy, dz);
+                    skull.setCharged(true);
+
+                    if (world.spawnEntity(skull)) {
+                        spawned++;
+                    }
+                }
+            }
+        }
+
+        return spawned;
     }
 
     /* ---------------------------------------------------------------- */

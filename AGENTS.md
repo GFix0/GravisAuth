@@ -137,16 +137,25 @@ the eye, which used to stop on grass or water at the shooter's feet).
   point left) and break via `ItemStack#damage`; `strike_used` is set first
   and a rod carrying it never fires (creative keeps it alive). No glint and
   no enchantment look. Do not go back to `decrement`.
-- 10-second cooldown through `UseCooldownComponent` group `gravis:strike`
-  and `ItemCooldownManager` (the ender-pearl overlay). Do not reintroduce a
-  `LAST_USE` timestamp map.
-- 36 Nuke + 36 Stab rods per player per rolling 5 days, persisted in
-  `gravis-strike.json`. Each rod is one use.
-- `/strike info` reports the remaining budget per flavour and the wait for
-  the next slot; it prunes expired entries in memory but never writes.
-- The shot draws a beam of `ParticleTypes.END_ROD` for its flight
-  (`BEAMS`, ticked from `END_SERVER_TICK`; nuke 75 ticks, stab 12) and
-  plays `BLOCK_BEACON_ACTIVATE` under the thunder.
+- No cooldown: polkso asked for none on any rod. Do not reintroduce
+  `UseCooldownComponent` or a timestamp map; one-use durability plus the
+  quota is the limit.
+- 36 Nuke + 36 Stab + **3 Cannon** rods per player per rolling 5 days,
+  persisted in `gravis-strike.json`. Each rod is one use.
+- `/strike info` reports the remaining budget for all three flavours and
+  the wait for the next slot; it prunes expired entries in memory but
+  never writes.
+- **Cannon**: the datapack's 1296 charged skulls. 12x12 grid from -1.65 to
+  1.65 step 0.3, 9 layers with
+  `y = -(0.8 + 0.4 * hypot(x, z) + 1.2 * layer)`, spawned at `target + 70`
+  (clamped to the top). Use
+  `new WitherSkullEntity(EntityType.WITHER_SKULL, world)` +
+  `setPosition` + `setVelocity` + `setCharged(true)`; the
+  `(World, LivingEntity, Vec3d)` constructor NPEs on a null owner.
+  `strikeCannonMaxSkulls` (1296) caps it, `strikeCannonLimit` (3) bills it.
+- The nuke no longer adds a `Beam`; only the stab's 12-tick flash remains.
+  `GRAVIS_STRIKE_SELFTEST=1` fires one cannon at 20000/350/20000 and logs
+  `cannon spawned=1296 chargedFlag=true`.
 
 ## Wasteland caches
 

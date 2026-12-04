@@ -129,11 +129,10 @@ public class GravisConfig {
     public String strikeOwnerPermission = "gravis.perk.strike";
 
     /**
-     * Minimum seconds between two strikes, applied through the vanilla
-     * item-cooldown manager (the ender-pearl overlay). One group is shared
-     * by both flavours, so switching rods does not skip it.
+     * No strike cooldown any more: polkso asked for the rods to fire as
+     * fast as they are used. The one-use durability and the five-day quota
+     * are the limits.
      */
-    public int strikeCooldownSeconds = 10;
 
     /** Hard cap on TNT entities spawned by one nuke. */
     public int strikeMaxTnt = 320;
@@ -161,6 +160,18 @@ public class GravisConfig {
 
     /** Stab rods a player may receive per window. Each rod is one use. */
     public int strikeStabLimit = 36;
+
+    /**
+     * Cannon rods a player may receive per window. The cannon is the
+     * datapack's 1296 charged wither skulls, so it is billed at three.
+     */
+    public int strikeCannonLimit = 3;
+
+    /**
+     * Ceiling for one cannon shot. The datapack's pattern is 12x12x9 =
+     * 1296 charged wither skulls; lower this if the host cannot take it.
+     */
+    public int strikeCannonMaxSkulls = 1296;
 
     /** Length of the rolling grant window, in days. */
     public int strikeLimitDays = 5;
