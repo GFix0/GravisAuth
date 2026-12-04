@@ -219,6 +219,16 @@ public class GravisConfig {
     /** Random search radius around 0,0 for cache sites, in blocks. */
     public int wastelandCacheRadius = 1500;
 
+    /** Place the hand-built hut once per world, at fixed coordinates. */
+    public boolean wastelandHutEnabled = true;
+
+    /** Structure id inside the server-only data mod. */
+    public String wastelandHutStructure = "gravis:wasteland_hut";
+
+    public int wastelandHutX = -27657;
+
+    public int wastelandHutZ = 12657;
+
     /**
      * Greet players on their very first join.
      */

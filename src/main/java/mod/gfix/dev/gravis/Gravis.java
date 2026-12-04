@@ -36,6 +36,7 @@ import mod.gfix.dev.gravis.world.wasteland.Wasteland;
 import mod.gfix.dev.gravis.world.wasteland.WastelandCaches;
 import mod.gfix.dev.gravis.world.wasteland.WastelandFeatures;
 import mod.gfix.dev.gravis.world.wasteland.WastelandSelfTest;
+import mod.gfix.dev.gravis.world.wasteland.WastelandStructures;
 import mod.gfix.dev.gravis.world.wasteland.WastelandTotem;
 
 public class Gravis implements ModInitializer {
@@ -206,6 +207,7 @@ public class Gravis implements ModInitializer {
         Wasteland.initialize();
         WastelandTotem.initialize();
         WastelandCaches.initialize();
+        WastelandStructures.initialize();
 
         if (System.getenv("GRAVIS_WASTELAND_SELFTEST") != null) {
             WastelandSelfTest.run();

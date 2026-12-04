@@ -325,6 +325,27 @@ GRANT INSERT ON gravis.ticket_messages TO 'gravisauth'@'localhost';
 `reportEnabled` turns the command off; without the grants it answers with
 a message pointing at the site instead of a stack trace.
 
+### The hut
+
+One hand-built structure, `gravis:wasteland_hut`, is placed **once per
+world** at `wastelandHutX` / `wastelandHutZ` (default `-27657` / `12657`),
+on the deep surface (`Wasteland.terrainY`). The template is the cleaned
+`wasteland_hut.nbt` in the server-only data mod
+(`data/gravis/structure/wasteland_hut.nbt`); the structure block that was
+used to save it has been stripped.
+
+Chests and barrels are saved **empty**; after placement they get loot
+tables and a fresh seed each, so they roll on first open. Roles go by
+position order: first chest `wasteland_hut_gear` (maxed diamond armour
+without Frost Walker, sword/axe/pickaxe/shovel/hoe, trident, black shield),
+second `wasteland_hut_valuables` (diamonds 64-128, netherite, 64-128
+golden apples, ender pearls, 2-3 shulkers), third `wasteland_hut_food`
+(3 stacks golden carrots, 9 stacks bottles o' enchanting), every other
+chest `wasteland_hut_supplies`, first barrel `wasteland_hut_barrel`
+(mace Density V + Wind Burst II, mace Breach IV, 10 stacks breeze rods,
+beef, ender chests). State lives in `gravis-structures.json`
+(`hutPlaced`); delete it with the world to place the hut again.
+
 ## Hidden players in tab completion
 
 Chat completion is computed on the client, from the command tree the server

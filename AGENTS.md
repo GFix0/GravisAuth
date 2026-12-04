@@ -161,6 +161,28 @@ slow falling 30 s, consumed on use, no vanilla rocket behaviour because it
 has no Fireworks component. `Wasteland.terrainY` is the surface finder —
 do not use the heightmap.
 
+## Wasteland hut
+
+`WastelandStructures` places `gravis:wasteland_hut` once per world at
+`wastelandHutX/Z` (-27657 / 12657), Y from `Wasteland.terrainY`, on the
+first tick after a 2 s delay. The template lives in the server-only data
+mod: `src/wastelandData/resources/data/gravis/structure/wasteland_hut.nbt`
+(10×9×8, 6 chests, 4 barrels, no structure block; the original save had
+one at `[9,0,7]` and it was stripped with a script that also reindexed the
+palette).
+
+Chests/barrels are empty in the file. After placement, containers are
+sorted by x, y, z and get: 1st chest `wasteland_hut_gear`, 2nd
+`wasteland_hut_valuables`, 3rd `wasteland_hut_food`, rest
+`wasteland_hut_supplies`, 1st barrel `wasteland_hut_barrel`. Each gets
+`setLootTable(key, random.nextLong())` so it rolls on first open. The
+flag is `hutPlaced` in `gravis-structures.json`.
+
+Loot tables are in `src/wastelandData/resources/data/gravis/loot_table/`
+and use `set_enchantments`, `set_components` (`base_color: black` for the
+shield) and `set_count`. Verified with `/loot insert` on dev: gear has all
+11 pieces with the exact levels, barrel has both maces and 640 breeze rods.
+
 ## In-game reports
 
 `/report <player> <reason>` inserts into `tickets` and
