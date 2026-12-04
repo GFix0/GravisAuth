@@ -8,7 +8,11 @@
     "ClientCommonNetworkHandlerAccessor",
     "PlayerListEntryMixin",
     "MinecraftClientMixin",
-    "ClientCommandSourceMixin"
+    "ClientCommandSourceMixin",
+    "PlayerPositionDebugHudEntryMixin",
+    "PlayerSectionPositionDebugHudEntryMixin",
+    "ClientPlayNetworkHandlerMixin",
+    "LevelLoadingScreenMixin"
   ],
   "injectors": {
     "defaultRequire": 1

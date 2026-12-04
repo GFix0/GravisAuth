@@ -6,6 +6,7 @@ import mod.gfix.dev.gravis.skin.GravisSkinPayload;
 import mod.gfix.dev.gravis.skin.SkinSync;
 import mod.gfix.dev.gravis.social.GravisTeamPayload;
 import mod.gfix.dev.gravis.social.TeamGlow;
+import mod.gfix.dev.gravis.world.wasteland.GravisWastelandPayload;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.networking.v1.ClientConfigurationConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientConfigurationNetworking;
@@ -70,10 +71,16 @@ public class GravisClient implements ClientModInitializer {
                 (payload, context) -> TeamGlowClient.apply(payload.members())
         );
 
+        ClientPlayNetworking.registerGlobalReceiver(
+                GravisWastelandPayload.TYPE,
+                (payload, context) -> WastelandClient.setOwner(payload.owner())
+        );
+
         ClientPlayConnectionEvents.DISCONNECT.register(
                 (handler, client) -> {
                     GravisSkinRegistry.clear();
                     TeamGlowClient.clear();
+                    WastelandClient.clear();
                     ClientAuthState.abort();
                 }
         );

@@ -1,0 +1,12 @@
+{
+  "feature": "gravis:wasteland_roof",
+  "placement": [
+    {
+      "type": "minecraft:count",
+      "count": 1
+    },
+    {
+      "type": "minecraft:biome"
+    }
+  ]
+}

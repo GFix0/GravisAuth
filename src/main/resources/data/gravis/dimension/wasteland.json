@@ -1,0 +1,11 @@
+{
+  "type": "gravis:wasteland",
+  "generator": {
+    "type": "minecraft:noise",
+    "settings": "gravis:wasteland",
+    "biome_source": {
+      "type": "minecraft:fixed",
+      "biome": "gravis:wasteland"
+    }
+  }
+}

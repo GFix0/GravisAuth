@@ -1,0 +1,72 @@
+{
+  "attributes": {
+    "minecraft:audio/ambient_sounds": {
+      "additions": {
+        "sound": "minecraft:ambient.cave",
+        "tick_chance": 0.0111
+      },
+      "mood": {
+        "block_search_extent": 8,
+        "offset": 2.0,
+        "sound": "minecraft:ambient.cave",
+        "tick_delay": 6000
+      }
+    },
+    "minecraft:audio/background_music": {
+      "default": {
+        "max_delay": 24000,
+        "min_delay": 12000,
+        "sound": "minecraft:music.nether.basalt_deltas"
+      }
+    },
+    "minecraft:visual/fog_color": "#000000",
+    "minecraft:visual/sky_color": "#000000"
+  },
+  "carvers": [
+    "gravis:wasteland_canyon"
+  ],
+  "downfall": 0.0,
+  "effects": {
+    "water_color": "#3b2c1c"
+  },
+  "features": [
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      "gravis:ore_coal",
+      "gravis:ore_iron",
+      "gravis:ore_iron_small",
+      "gravis:ore_copper",
+      "gravis:ore_gold",
+      "gravis:ore_redstone",
+      "gravis:ore_lapis",
+      "gravis:ore_diamond",
+      "gravis:ore_debris"
+    ],
+    [
+      "gravis:wasteland_spikes"
+    ],
+    [],
+    [],
+    [
+      "gravis:wasteland_roof"
+    ]
+  ],
+  "has_precipitation": false,
+  "spawn_costs": {},
+  "spawners": {
+    "ambient": [],
+    "axolotls": [],
+    "creature": [],
+    "misc": [],
+    "monster": [],
+    "underground_water_creature": [],
+    "water_ambient": [],
+    "water_creature": []
+  },
+  "temperature": 1.2
+}

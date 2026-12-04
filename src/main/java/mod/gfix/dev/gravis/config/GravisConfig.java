@@ -129,6 +129,34 @@ public class GravisConfig {
     public double strikeRange = 256.0;
 
     /**
+     * The wasteland dimension: the owner's private deep world under the
+     * Overworld. Turning this off stops the void fall, the spawn, the
+     * buffs and the build protection; the dimension itself still
+     * generates.
+     */
+    public boolean wastelandEnabled = true;
+
+    /**
+     * LuckPerms node that makes somebody the wasteland owner: spawn,
+     * commands, building and the totem. Singleplayer always counts as
+     * the owner.
+     */
+    public String wastelandOwnerPermission = "gravis.wasteland.owner";
+
+    /**
+     * LuckPerms node that grants building without being the owner. The
+     * dimension is open to fall into; this only lets somebody else put
+     * blocks back.
+     */
+    public String wastelandBuildPermission = "gravis.wasteland.build";
+
+    /**
+     * Send the owner to the wasteland spawn on their first join of the
+     * season and after every death.
+     */
+    public boolean wastelandOwnerSpawn = true;
+
+    /**
      * Greet players on their very first join.
      */
     public boolean firstJoinWelcome = true;

@@ -14,7 +14,8 @@
     "CommandNodeAccessor",
     "DamageTrackerMixin",
     "ChatPrefixMixin",
-    "ServerPlayerEntityMixin"
+    "ServerPlayerEntityMixin",
+    "PlayerInventoryMixin"
   ],
   "injectors": {
     "defaultRequire": 1

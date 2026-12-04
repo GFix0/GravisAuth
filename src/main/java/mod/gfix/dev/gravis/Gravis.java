@@ -30,6 +30,10 @@ import mod.gfix.dev.gravis.social.SocialSelfTest;
 import mod.gfix.dev.gravis.social.TeamGlow;
 import mod.gfix.dev.gravis.social.Teams;
 import mod.gfix.dev.gravis.world.EndGate;
+import mod.gfix.dev.gravis.world.wasteland.Wasteland;
+import mod.gfix.dev.gravis.world.wasteland.WastelandFeatures;
+import mod.gfix.dev.gravis.world.wasteland.WastelandSelfTest;
+import mod.gfix.dev.gravis.world.wasteland.WastelandTotem;
 
 public class Gravis implements ModInitializer {
 
@@ -155,6 +159,20 @@ public class Gravis implements ModInitializer {
 
         FirstJoin.initialize();
         EndGate.initialize();
+
+        /*
+         * The wasteland ships as a built-in datapack, so its feature
+         * types must exist before the server builds the world, and the
+         * commands/teleports must work in singleplayer even when the
+         * server side of the mod is switched off.
+         */
+        WastelandFeatures.initialize();
+        Wasteland.initialize();
+        WastelandTotem.initialize();
+
+        if (System.getenv("GRAVIS_WASTELAND_SELFTEST") != null) {
+            WastelandSelfTest.run();
+        }
 
         if (!CONFIG.enabled) {
             LOGGER.info("Gravis server functionality is disabled.");
