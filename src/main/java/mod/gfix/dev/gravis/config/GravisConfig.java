@@ -126,11 +126,26 @@ public class GravisConfig {
      */
     public int strikeCooldownSeconds = 10;
 
-    /** Hard cap on TNT entities spawned by one strike. */
-    public int strikeMaxTnt = 120;
+    /** Hard cap on TNT entities spawned by one nuke. */
+    public int strikeMaxTnt = 320;
 
     /** How far the rod can reach, in blocks. */
     public double strikeRange = 256.0;
+
+    /**
+     * Rings in a nuke: 10, 20, 30... blocks out, every charge on the same
+     * fuse. Eight rings are 297 charges, which fits under the cap above.
+     */
+    public int strikeNukeRings = 8;
+
+    /** Charges per layer in a stab column. The original used two. */
+    public int strikeStabCharges = 2;
+
+    /**
+     * Ceiling for one stab. The column runs the full world height, which
+     * is 960 layers times two charges here; lower this if the host lags.
+     */
+    public int strikeStabMaxCharges = 2000;
 
     /** Nuke rods a player may receive per window. Each rod is one use. */
     public int strikeNukeLimit = 36;

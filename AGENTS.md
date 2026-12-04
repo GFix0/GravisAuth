@@ -113,16 +113,28 @@ vanilla; below it is the Wasteland.
 ## Orbital strike
 
 `/strike nuke [player]` and `/strike stab [player]` give a one-use fishing
-rod named **Nuke** or **Stab**. The TNT lands on the block under the
-crosshair: block clicks use the `BlockHitResult`, air clicks use a
-`RaycastContext` with `ShapeType.COLLIDER` (never an `isAir` scan from the
-eye, which used to stop on grass or water at the shooter's feet).
+rod named **Nuke** or **Stab**, plain white. The TNT lands on the block
+under the crosshair: block clicks use the `BlockHitResult`, air clicks use
+a `RaycastContext` with `ShapeType.COLLIDER` (never an `isAir` scan from
+the eye, which used to stop on grass or water at the shooter's feet).
 
+- **Nuke**: eight rings, radius 10, 20, … 80, spawned 50 blocks above the
+  target with velocity `v = r / 75 * 1.35` outward and `-0.035` down; every
+  charge gets fuse 75, so the whole pattern explodes on the same tick.
+  Counts per ring: 40, 28, 32, 32, 32, 42, 42, then
+  `min(48, round(2r - 1.5 * ring))` — 297 charges for eight rings.
+- **Stab**: two charges on every y from `getTopYInclusive()` down to
+  `getBottomY()`, fuse 0, no velocity. In this world the column is 960
+  layers, i.e. 1920 simultaneous explosions; `strikeStabMaxCharges` is the
+  brake if the host cannot take it.
+- Rods have `MAX_DAMAGE` 1 and break via `ItemStack#damage`; `strike_used`
+  is set first and a rod carrying it never fires (creative keeps it alive).
+  Do not go back to `decrement`.
 - 10-second cooldown through `UseCooldownComponent` group `gravis:strike`
   and `ItemCooldownManager` (the ender-pearl overlay). Do not reintroduce a
   `LAST_USE` timestamp map.
 - 36 Nuke + 36 Stab rods per player per rolling 5 days, persisted in
-  `gravis-strike.json`. Each rod is consumed on a successful strike.
+  `gravis-strike.json`. Each rod is one use.
 - The perk is `gravis.perk.strike`; op level 2 is a dev fallback. A perk
   holder may give themselves a rod; giving to someone else needs an op, so
   a random player cannot burn the quota.

@@ -129,14 +129,22 @@ use `/team` for player teams instead.
 ## Orbital strike
 
 `/strike nuke [player]` and `/strike stab [player]` give a one-use fishing
-rod. The perk is the LuckPerms node `gravis.perk.strike`; op level 2 is a
-dev fallback, and a perk holder may give themselves a rod. Giving a rod to
-someone else needs an operator, so a random player cannot burn the quota.
+rod named **Nuke** or **Stab** in plain white. The perk is the LuckPerms
+node `gravis.perk.strike`; op level 2 is a dev fallback, and a perk holder
+may give themselves a rod. Giving a rod to someone else needs an operator,
+so a random player cannot burn the quota.
 
 Right-click at a block up to 256 blocks away and the charges fall on the
-column under the crosshair: Nuke is a ring of TNT, Stab a vertical column.
-The rod is consumed on a successful strike. A player may receive 36 Nuke
-and 36 Stab rods per rolling 5 days, stored in `gravis-strike.json`; the
+column under the crosshair. **Nuke** is eight concentric rings (radius 10
+to 80) spawned 50 blocks up, all on the same fuse, so the whole pattern
+detonates on one tick. **Stab** puts two charges on every layer from the
+top of the world to the bottom with fuse zero: the entire column goes off
+at once and drills a shaft.
+
+A rod has one point of durability and breaks on the strike (vanilla break
+sound); a `strike_used` tag is set before that, so a rod that survives
+(say, in creative) cannot fire twice. A player may receive 36 Nuke and 36
+Stab rods per rolling 5 days, stored in `gravis-strike.json`; the
 10-second cooldown is the vanilla item-cooldown group, so it shows the
 same overlay as an ender pearl and is shared by both flavours.
 

@@ -28,7 +28,6 @@ import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
 import net.minecraft.util.ActionResult;
-import net.minecraft.util.Formatting;
 import net.minecraft.util.Hand;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.WorldSavePath;
@@ -55,27 +54,39 @@ import java.util.Optional;
  *
  * <p>A fishing rod with our own data component. Right click at a surface
  * up to {@code strikeRange} blocks away and TNT rains on that column. Two
- * flavours, both from the mod polkso saw in a video:
+ * flavours, copied from the orbitalstrike mod polkso saw in a video:
  * <ul>
- *   <li>{@code nuke} - a ring of TNT falls from above and closes in;</li>
- *   <li>{@code stab} - a column of TNT drills straight down.</li>
+ *   <li>{@code nuke} - eight concentric rings that all go off on the same
+ *       tick, five blocks above the ground;</li>
+ *   <li>{@code stab} - two charges per layer from the top of the world to
+ *       the bottom, fuse zero, so the whole column detonates at once.</li>
  * </ul>
  *
- * <p>The original mod hardcoded two account names and spawned 687 TNT
- * entities per click, which is a freeze on a two-core server. Here the
- * count, range, cooldown and permission are configuration, every strike is
- * logged, and the caps are deliberately low.
+ * <p>The original mod hardcoded two account names and spawned hundreds of
+ * TNT entities per click, which is a freeze on a two-core server. The
+ * shapes are kept because they are the perk, but the count, range,
+ * cooldown and permission are configuration, every strike is logged, and
+ * the caps can be lowered without touching the code.
  *
  * <p>The rod is not a registry item: it is a vanilla fishing rod carrying
  * {@code gravis_strike_type}. That keeps the client free of new models and
- * means an old client build can still hold it. Each rod is consumed on a
- * successful strike, and the ten-second cooldown is the vanilla
+ * means an old client build can still hold it. Each rod has one point of
+ * durability and breaks on the strike, and {@code strike_used} marks it
+ * before that so a rod that somehow survives cannot be fired twice. The
+ * ten-second cooldown is the vanilla
  * {@link net.minecraft.entity.player.ItemCooldownManager} group, so the
  * overlay is the familiar one.
  */
 public final class OrbitalStrike {
 
     private static final String TYPE_KEY = "gravis_strike_type";
+
+    /**
+     * Set on the rod the moment a strike fires. The rod breaks on the same
+     * tick, so this only matters if something keeps it alive (creative, a
+     * cancelled break): a rod with {@code strike_used} never fires again.
+     */
+    private static final String USED_KEY = "strike_used";
 
     private static final String NUKE = "nuke";
     private static final String STAB = "stab";
@@ -317,14 +328,24 @@ public final class OrbitalStrike {
 
         boolean nuke = NUKE.equals(type);
 
+        /* Plain white, no colour and no italics: just the word. */
         stack.set(
                 DataComponentTypes.CUSTOM_NAME,
                 Text.literal(nuke ? "Nuke" : "Stab")
-                        .formatted(nuke ? Formatting.GOLD : Formatting.RED)
+                        .styled(style -> style.withItalic(false))
         );
+
+        /*
+         * One point of durability. The strike breaks the rod through the
+         * vanilla damage path, so the client hears the item-break sound
+         * instead of the rod silently vanishing.
+         */
+        stack.set(DataComponentTypes.MAX_DAMAGE, 1);
+        stack.set(DataComponentTypes.DAMAGE, 0);
 
         NbtCompound data = new NbtCompound();
         data.putString(TYPE_KEY, type);
+        data.putBoolean(USED_KEY, false);
         stack.set(DataComponentTypes.CUSTOM_DATA, NbtComponent.of(data));
 
         /*
@@ -350,21 +371,47 @@ public final class OrbitalStrike {
         return stack;
     }
 
+    private static NbtCompound rodData(ItemStack stack) {
+        NbtComponent component = stack.get(DataComponentTypes.CUSTOM_DATA);
+
+        return component == null ? null : component.copyNbt();
+    }
+
     private static String rodType(ItemStack stack) {
         if (stack.isEmpty() || !stack.isOf(Items.FISHING_ROD)) {
             return null;
         }
 
-        NbtComponent component = stack.get(DataComponentTypes.CUSTOM_DATA);
+        NbtCompound data = rodData(stack);
 
-        if (component == null) {
+        if (data == null) {
             return null;
         }
 
-        NbtCompound data = component.copyNbt();
         String type = data.getString(TYPE_KEY).orElse("");
 
         return NUKE.equals(type) || STAB.equals(type) ? type : null;
+    }
+
+    private static boolean rodUsed(ItemStack stack) {
+        NbtCompound data = rodData(stack);
+
+        return data != null && data.getBoolean(USED_KEY).orElse(false);
+    }
+
+    /**
+     * Marks the rod before it breaks, so a second interaction in the same
+     * tick (or a rod that survives in creative) cannot fire again.
+     */
+    private static void markUsed(ItemStack stack) {
+        NbtCompound data = rodData(stack);
+
+        if (data == null) {
+            data = new NbtCompound();
+        }
+
+        data.putBoolean(USED_KEY, true);
+        stack.set(DataComponentTypes.CUSTOM_DATA, NbtComponent.of(data));
     }
 
     /* ---------------------------------------------------------------- */
@@ -396,7 +443,7 @@ public final class OrbitalStrike {
 
         BlockPos target = findTarget(serverWorld, serverPlayer);
 
-        return fire(serverPlayer, serverWorld, type, stack, target)
+        return fire(serverPlayer, serverWorld, type, stack, hand, target)
                 ? ActionResult.SUCCESS
                 : ActionResult.FAIL;
     }
@@ -425,7 +472,7 @@ public final class OrbitalStrike {
          * instead of re-raycasting from the eye. This is the case that was
          * landing on the player when they stood in grass or water.
          */
-        return fire(serverPlayer, serverWorld, type, stack, hit.getBlockPos())
+        return fire(serverPlayer, serverWorld, type, stack, hand, hit.getBlockPos())
                 ? ActionResult.SUCCESS
                 : ActionResult.FAIL;
     }
@@ -435,11 +482,25 @@ public final class OrbitalStrike {
             ServerWorld world,
             String type,
             ItemStack stack,
+            Hand hand,
             BlockPos target
     ) {
         if (!mayUse(player)) {
             player.sendMessage(
                     Text.literal("You do not have the orbital strike perk."),
+                    true
+            );
+            return false;
+        }
+
+        /*
+         * A spent rod is inert. The tag is set before the break and copied
+         * with the stack, so holding a rod that survived in creative does
+         * not hand out free strikes.
+         */
+        if (rodUsed(stack)) {
+            player.sendMessage(
+                    Text.literal("This rod has already been used."),
                     true
             );
             return false;
@@ -467,7 +528,7 @@ public final class OrbitalStrike {
         /*
          * Set the cooldown before the rod is consumed: the item-cooldown
          * manager stores the group, so the next rod inherits the ten
-         * seconds even though this stack is about to disappear.
+         * seconds even though this one is about to break.
          */
         int ticks = Math.max(
                 1,
@@ -475,7 +536,14 @@ public final class OrbitalStrike {
         );
 
         player.getItemCooldownManager().set(stack, ticks);
-        stack.decrement(1);
+
+        /*
+         * The tag goes on first, then the rod takes more damage than it
+         * has durability and breaks through the vanilla path (sound, hand
+         * cleared, client told).
+         */
+        markUsed(stack);
+        stack.damage(9999, player, hand);
 
         world.playSound(
                 null,
@@ -536,53 +604,108 @@ public final class OrbitalStrike {
     /* The two patterns                                                 */
     /* ---------------------------------------------------------------- */
 
+    /** Fuse of every nuke charge: same tick for the whole pattern. */
+    private static final int NUKE_FUSE = 75;
+
+    /** Downward velocity the charges start with, as in the original. */
+    private static final double NUKE_FALL = -0.035;
+
+    /** Horizontal velocity multiplier: the rings spread while falling. */
+    private static final double NUKE_SPREAD = 1.35;
+
+    /** Spawn height above the target block. */
+    private static final int NUKE_HEIGHT = 50;
+
+    /** Radius step between rings: 10, 20, 30... */
+    private static final int NUKE_RING_STEP = 10;
+
+    private static int ringCount(int ring, int radius) {
+        if (ring == 0) {
+            return 40;
+        }
+
+        if (ring == 1) {
+            return 28;
+        }
+
+        if (ring <= 4) {
+            return 32;
+        }
+
+        if (ring <= 6) {
+            return 42;
+        }
+
+        return Math.min(48, Math.round(radius * 2 - ring * 1.5F));
+    }
+
+    /**
+     * Eight concentric rings, all with the same fuse, so the whole pattern
+     * detonates on one tick. Geometry and counts are the original mod's,
+     * including the ten-block radius step and the 1.35 spread.
+     */
     private static int nuke(ServerWorld world, BlockPos target) {
         int cap = Math.max(1, Gravis.CONFIG.strikeMaxTnt);
+        int rings = Math.max(1, Gravis.CONFIG.strikeNukeRings);
 
-        /*
-         * Four rings, radius 3 to 12. If the cap is lower than the number
-         * of charges the rings would hold, shrink every ring by the same
-         * fraction instead of filling the inner ones and leaving the outer
-         * one as a few stray charges.
-         */
-        int rings = 4;
-        int[] sizes = new int[rings];
-        int total = 0;
+        double x = target.getX() + 0.5;
+        double y = Math.min(
+                target.getY() + NUKE_HEIGHT,
+                world.getTopYInclusive()
+        );
+        double z = target.getZ() + 0.5;
 
-        for (int i = 0; i < rings; i++) {
-            sizes[i] = (int) Math.ceil(Math.PI * 2 * (3 * (i + 1)));
-            total += sizes[i];
+        int spawned = spawnCharge(world, x, y, z, 0.0, NUKE_FALL, 0.0);
+
+        for (int ring = 0; ring < rings && spawned < cap; ring++) {
+            int radius = NUKE_RING_STEP * (ring + 1);
+            int count = ringCount(ring, radius);
+            double speed = (double) radius / NUKE_FUSE * NUKE_SPREAD;
+
+            for (int i = 0; i < count && spawned < cap; i++) {
+                double angle = world.getRandom().nextDouble() * Math.PI * 2.0;
+
+                spawned += spawnCharge(
+                        world,
+                        x,
+                        y,
+                        z,
+                        Math.cos(angle) * speed,
+                        NUKE_FALL,
+                        Math.sin(angle) * speed
+                );
+            }
         }
+
+        return spawned;
+    }
+
+    /**
+     * Two charges per layer from the top of the world to the bottom, fuse
+     * zero, so the whole column goes off at once and drills a shaft. In
+     * this Overworld that is 960 layers; {@code strikeStabMaxCharges} is
+     * the emergency brake if that proves too heavy for the host.
+     */
+    private static int stab(ServerWorld world, BlockPos target) {
+        int perLayer = Math.max(1, Gravis.CONFIG.strikeStabCharges);
+        int cap = Math.max(1, Gravis.CONFIG.strikeStabMaxCharges);
+        int top = world.getTopYInclusive();
+        int bottom = world.getBottomY();
 
         int spawned = 0;
 
-        for (int i = 0; i < rings && spawned < cap; i++) {
-            int radius = 3 * (i + 1);
-            int count = cap >= total
-                    ? sizes[i]
-                    : Math.max(1, (int) Math.round((double) sizes[i] * cap / total));
-
-            count = Math.min(count, cap - spawned);
-
-            double speed = radius * 0.02 / (1.0 - Math.pow(0.98, 60.0));
-
-            for (int j = 0; j < count; j++) {
-                double angle = Math.PI * 2 * j / count;
-
+        for (int y = top; y >= bottom && spawned < cap; y--) {
+            for (int i = 0; i < perLayer && spawned < cap; i++) {
                 TntEntity tnt = new TntEntity(
                         world,
                         target.getX() + 0.5,
-                        target.getY() + 40.0,
+                        y,
                         target.getZ() + 0.5,
                         null
                 );
 
-                tnt.setVelocity(
-                        speed * Math.cos(angle),
-                        0.0,
-                        speed * Math.sin(angle)
-                );
-                tnt.setFuse(60 + world.getRandom().nextInt(20));
+                tnt.setVelocity(0.0, 0.0, 0.0);
+                tnt.setFuse(0);
                 world.spawnEntity(tnt);
                 spawned++;
             }
@@ -591,30 +714,22 @@ public final class OrbitalStrike {
         return spawned;
     }
 
-    private static int stab(ServerWorld world, BlockPos target) {
-        /*
-         * A vertical column of charges that goes off at once: the original
-         * drilled from the top of the world to bedrock, which is 384
-         * explosions on one tick. Twenty-four is enough to punch a shaft
-         * and stays readable in the log.
-         */
-        int count = Math.max(1, Math.min(Gravis.CONFIG.strikeMaxTnt, 24));
+    private static int spawnCharge(
+            ServerWorld world,
+            double x,
+            double y,
+            double z,
+            double vx,
+            double vy,
+            double vz
+    ) {
+        TntEntity tnt = new TntEntity(world, x, y, z, null);
 
-        for (int i = 0; i < count; i++) {
-            TntEntity tnt = new TntEntity(
-                    world,
-                    target.getX() + 0.5,
-                    target.getY() + 24.0 - i,
-                    target.getZ() + 0.5,
-                    null
-            );
+        tnt.setVelocity(vx, vy, vz);
+        tnt.setFuse(NUKE_FUSE);
+        world.spawnEntity(tnt);
 
-            tnt.setVelocity(0.0, 0.0, 0.0);
-            tnt.setFuse(2);
-            world.spawnEntity(tnt);
-        }
-
-        return count;
+        return 1;
     }
 
     /* ---------------------------------------------------------------- */
