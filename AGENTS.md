@@ -1,0 +1,159 @@
+# AGENTS.md
+
+Instructions for AI agents and people working on the Gravis mod.
+
+## What this is
+
+A Fabric mod for Minecraft **1.21.11**, client and server. It is the
+server-side auth bridge for `gfix.dev` (registration, login, 2FA, password
+recovery, remembered login, account manager), plus skins, teams/parties,
+moderation, the orbital-strike perk, update delivery and **the Wasteland**.
+
+The website repo is **separate** (`D:\Projects\Gravis`, PHP) and is the one
+that gets pushed. **This repo stays local**; do not push it.
+
+## Stack
+
+- Java 21 target, built with **JDK 25** (`C:\Users\gfix0\.jdks\azul-25.0.4.1`)
+  and Gradle 9.7 / Loom 1.18.
+- Fabric Loader `0.19.3`, Fabric API `0.141.6+1.21.11`, Yarn
+  `1.21.11+build.6`.
+- LuckPerms is `compileOnly`: it is present on the server, never bundled.
+- `splitEnvironmentSourceSets()`: `src/main` (common/server), `src/client`
+  (client entrypoint and client mixins).
+- Mod datapacks under `src/main/resources/data/` override vanilla data.
+- No JUnit suite. The Wasteland has an env-gated self-test on startup.
+
+## Build and run
+
+```powershell
+$env:JAVA_HOME = "C:\Users\gfix0\.jdks\azul-25.0.4.1"
+.\gradlew.bat build --console=plain
+```
+
+Output: `build/libs/gravis-<version>.jar` (version in `gradle.properties`).
+
+```powershell
+.\gradlew.bat runServer     # dev server on run/
+.\gradlew.bat runClient     # client on run/
+.\gradlew.bat runClient2    # second client on run2/
+```
+
+`run/server.properties` is a local test server: `online-mode=false`,
+port `25565`, RCON `25575` with password `devtest` (dev only). The Prism
+instance used for a real-client check is `1.21.11 (No banned mods v2)`.
+
+Wasteland self-test:
+
+```powershell
+$env:GRAVIS_WASTELAND_SELFTEST = "1"
+.\gradlew.bat runServer --console=plain
+```
+
+## Layout
+
+- `src/main/java/mod/gfix/dev/gravis/world/wasteland/` — `Wasteland`,
+  `WastelandTotem`, `WastelandFeatures`, `WastelandSelfTest`, payload.
+- `src/main/java/mod/gfix/dev/gravis/mixin/` — common mixins and
+  `gravis.mixins.json`.
+- `src/client/` — client entrypoint, `WastelandClient`, client mixins and
+  `gravis.client.mixins.json`.
+- `src/main/resources/data/minecraft/` — overrides of the vanilla
+  `dimension_type/overworld.json` and `worldgen/noise_settings/overworld.json`.
+- `src/main/resources/data/gravis/` — Wasteland biome, carvers, ores,
+  spikes, noise, `minecraft:curse` tag.
+- `run/`, `run2/` — dev worlds and configs, gitignored. Never commit
+  secrets or credentials.
+- `docs/` — SQL helpers. `scripts/stop.sh` + `scripts/restart.sh` — prod
+  RCON wrappers (the fallback needs root).
+
+## The Wasteland (1.3.0)
+
+One Overworld, **not** a second dimension. Above `y=-64` the world is
+vanilla; below it is the Wasteland.
+
+- Dimension type: `min_y=-576`, `height=960`, `logical_height=960`.
+- Noise settings: vanilla `final_density` for `y >= -64`; forced air in
+  `[-364, -64)` (**300-block gap**); Wasteland density below.
+- Surface rules: biome-gated mud / packed mud, a **gated** bedrock floor at
+  `-64..-59`, then the vanilla sequence verbatim.
+- Terrain: rolling mud hills over deepslate (`wasteland_hills` +
+  `wasteland_terrain`), two narrow canyon/ravine carvers, ores, tall /
+  medium / short pale-oak spikes.
+- No lava or water anywhere below the floor.
+- Owner: `wastelandOwnerName` (default `GFix0`) or the LuckPerms node
+  `gravis.wasteland.owner`; singleplayer always.
+- Non-owners below the floor are forced into **adventure mode** (native
+  break/place refusal); their real mode is saved, restored on exit and
+  persisted in `gravis-wasteland.json`.
+- The bottom is a real void: a hole in the floor bedrock drops the player
+  out of the world; nothing catches them.
+- The Totem cancels a normal death (10-minute cooldown), is lifted out
+  before `PlayerInventory#dropAll` and returned on respawn/join.
+- Commands: `/wasteland`, `/wasteland spawn`, `/wasteland totem`.
+  **There is no `/wasteland enter` or `/wasteland out`.**
+
+### Worldgen gotchas (do not regress)
+
+- Mod datapacks override vanilla data. Verify with a **fresh world** and
+  the self-test; never assume an existing world picks up a JSON change.
+- `MultiNoiseBiomeSource.getBiome` takes **biome quart** coordinates, not
+  blocks. Use `BiomeCoords.fromBlock(Wasteland.ROOF_Y)`.
+- `BiomeSource.getBiomes()` must include `gravis:wasteland`, otherwise
+  `generateFeatures` drops every ore and spike.
+- Aquifers fill air pockets below `-54` with lava. Force them to air below
+  `-64`, and keep the carvers' `lava_level` below the world.
+- `minecraft:vertical_gradient` is true at and **below** its `from` anchor;
+  gate the `-64` bedrock band with `minecraft:y_above`.
+- `noise.min_y/height` and the dimension type must agree. Keep `min_y`
+  divisible by 8 so the vanilla interpolation cells stay aligned.
+- `terrainY()` and the spike feature start at `ROOF_Y` and walk down; never
+  use the world heightmap (it points at the Overworld surface).
+
+## Testing
+
+- Self-test checks: floor `-576`, height `960`, bedrock at `-64`, the
+  300-block air band, surface band, biome, totem and curse.
+- Live checks on the dev server: `forceload`, `/tp` a second account,
+  `/fill ... replace` counts for ores/spikes/fluids.
+- Client check: Prism instance → `localhost:25565`.
+- Website tests are separate: `D:\Projects\Gravis`, `bash tests/run.sh`.
+
+## Rules
+
+- Ask before `sudo` or `rm`; the owner pastes root steps himself. Never
+  ask for or print database, SMTP, private keys, tokens or passwords.
+- Never `Move-Item` or `Remove-Item -Recurse` on folders containing
+  junctions; use `cmd /c move`, `cmd /c rmdir` or `gravis restore`.
+- This repo is local. Do not push it; the site repo is the one pushed.
+- Prod: 2 vCPU, 12 GB RAM, 8 GB heap, port `25500`, RCON `25501`,
+  `online-mode=false`. Use `scripts/stop.sh` / `scripts/restart.sh`
+  (they warn players with the 10-second "Server Restart..." title).
+- 1.3.0 deploy needs a **fresh season** (worldgen is in `level.dat`), the
+  new jar, and deleting `gravis-wasteland.json`; grant
+  `gravis.wasteland.owner` to GFix0.
+- Moderation: no permanent bans; max 30 days for very bad chat, max 7 days
+  for cheating; spawn camping over 10 minutes; 3 warnings = 3–30 day ban;
+  warnings expire after 30 days. Possessing a cheat in the pack is a
+  violation on its own.
+- Keep GrimAC alert-only (jar `.disabled`) and Carpet Shadow Legacy
+  installed. The hide-mod rules are fixed: no join/leave/death messages,
+  not in tab or player count, permanent invisibility without bubbles.
+- `/party` is temporary, nameless, members leave on logout, and the team
+  auto-deletes when the last member leaves.
+
+## Current state (2026-12-04)
+
+- 1.3.0 implemented and self-tested on dev; local `master` contains
+  `dc7e60e` … `e6001e2`.
+- Pending: the Prism client check, then the prod deploy with the season
+  wipe. The dev server is currently `online-mode=false` for a two-account
+  test.
+
+## References
+
+- `README.md` — user-facing behaviour and setup.
+- `docs/` — SQL helpers.
+- The site repo's `AGENTS.md` and `docs/code-review-*.md` for the web side.
+- OpenCode skill `gravis-modding` mirrors this file for sessions outside
+  the repo.
