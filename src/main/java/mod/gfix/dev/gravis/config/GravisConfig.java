@@ -119,14 +119,27 @@ public class GravisConfig {
      */
     public String strikePermission = "gravis.perk.strike";
 
-    /** Minimum seconds between two strikes by one player. */
-    public int strikeCooldownSeconds = 30;
+    /**
+     * Minimum seconds between two strikes, applied through the vanilla
+     * item-cooldown manager (the ender-pearl overlay). One group is shared
+     * by both flavours, so switching rods does not skip it.
+     */
+    public int strikeCooldownSeconds = 10;
 
     /** Hard cap on TNT entities spawned by one strike. */
     public int strikeMaxTnt = 120;
 
     /** How far the rod can reach, in blocks. */
     public double strikeRange = 256.0;
+
+    /** Nuke rods a player may receive per window. Each rod is one use. */
+    public int strikeNukeLimit = 36;
+
+    /** Stab rods a player may receive per window. Each rod is one use. */
+    public int strikeStabLimit = 36;
+
+    /** Length of the rolling grant window, in days. */
+    public int strikeLimitDays = 5;
 
     /**
      * The Wasteland: the owner's private deep world under the Overworld.

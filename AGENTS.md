@@ -110,6 +110,23 @@ vanilla; below it is the Wasteland.
 - `terrainY()` and the spike feature start at `ROOF_Y` and walk down; never
   use the world heightmap (it points at the Overworld surface).
 
+## Orbital strike
+
+`/strike nuke [player]` and `/strike stab [player]` give a one-use fishing
+rod named **Nuke** or **Stab**. The TNT lands on the block under the
+crosshair: block clicks use the `BlockHitResult`, air clicks use a
+`RaycastContext` with `ShapeType.COLLIDER` (never an `isAir` scan from the
+eye, which used to stop on grass or water at the shooter's feet).
+
+- 10-second cooldown through `UseCooldownComponent` group `gravis:strike`
+  and `ItemCooldownManager` (the ender-pearl overlay). Do not reintroduce a
+  `LAST_USE` timestamp map.
+- 36 Nuke + 36 Stab rods per player per rolling 5 days, persisted in
+  `gravis-strike.json`. Each rod is consumed on a successful strike.
+- The perk is `gravis.perk.strike`; op level 2 is a dev fallback. A perk
+  holder may give themselves a rod; giving to someone else needs an op, so
+  a random player cannot burn the quota.
+
 ## Testing
 
 - Self-test checks: floor `-576`, height `960`, bedrock at `-64`, the
@@ -130,8 +147,11 @@ vanilla; below it is the Wasteland.
   `online-mode=false`. Use `scripts/stop.sh` / `scripts/restart.sh`
   (they warn players with the 10-second "Server Restart..." title).
 - 1.3.0 deploy needs a **fresh season** (worldgen is in `level.dat`), the
-  new jar, and deleting `gravis-wasteland.json`; grant
-  `gravis.wasteland.owner` to GFix0.
+  new jar, and deleting `gravis-wasteland.json` and `gravis-strike.json`;
+  grant `gravis.wasteland.owner` to GFix0 and `gravis.perk.strike` to
+  polkso. If `config/gravis.json` predates the perk, delete its `strike*`
+  keys: Gson lays the file over the class defaults, so an old
+  `"strikeCooldownSeconds": 30` overrides the new 10 s.
 - Moderation: no permanent bans; max 30 days for very bad chat, max 7 days
   for cheating; spawn camping over 10 minutes; 3 warnings = 3–30 day ban;
   warnings expire after 30 days. Possessing a cheat in the pack is a

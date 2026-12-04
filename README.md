@@ -126,6 +126,20 @@ scoreboard teams through its API, not the command, so nothing on the server
 depends on the vanilla command. Vanilla `/team add/list/modify/...` is gone;
 use `/team` for player teams instead.
 
+## Orbital strike
+
+`/strike nuke [player]` and `/strike stab [player]` give a one-use fishing
+rod. The perk is the LuckPerms node `gravis.perk.strike`; op level 2 is a
+dev fallback, and a perk holder may give themselves a rod. Giving a rod to
+someone else needs an operator, so a random player cannot burn the quota.
+
+Right-click at a block up to 256 blocks away and the charges fall on the
+column under the crosshair: Nuke is a ring of TNT, Stab a vertical column.
+The rod is consumed on a successful strike. A player may receive 36 Nuke
+and 36 Stab rods per rolling 5 days, stored in `gravis-strike.json`; the
+10-second cooldown is the vanilla item-cooldown group, so it shows the
+same overlay as an ender pearl and is shared by both flavours.
+
 ## The Wasteland
 
 The bottom of the Overworld itself, owned by one player. There is no second

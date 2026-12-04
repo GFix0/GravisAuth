@@ -1,19 +1,25 @@
 package mod.gfix.dev.gravis.perk;
 
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import mod.gfix.dev.gravis.Gravis;
 import mod.gfix.dev.gravis.compat.LuckPermsCompat;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.minecraft.command.permission.Permission;
 import net.minecraft.command.permission.PermissionLevel;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.NbtComponent;
+import net.minecraft.component.type.UseCooldownComponent;
 import net.minecraft.entity.TntEntity;
+import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.command.CommandManager;
 import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -24,14 +30,25 @@ import net.minecraft.text.Text;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.Formatting;
 import net.minecraft.util.Hand;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.WorldSavePath;
 import net.minecraft.util.hit.BlockHitResult;
+import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.RaycastContext;
 import net.minecraft.world.World;
 
+import java.io.IOException;
+import java.io.Reader;
+import java.io.Writer;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.Optional;
 
 /**
  * The orbital strike rod: the perk polkso asked for.
@@ -40,8 +57,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * up to {@code strikeRange} blocks away and TNT rains on that column. Two
  * flavours, both from the mod polkso saw in a video:
  * <ul>
- *   <li>{@code nuke} вЂ” a ring of TNT falls from above and closes in;</li>
- *   <li>{@code stab} вЂ” a column of TNT drills straight down.</li>
+ *   <li>{@code nuke} - a ring of TNT falls from above and closes in;</li>
+ *   <li>{@code stab} - a column of TNT drills straight down.</li>
  * </ul>
  *
  * <p>The original mod hardcoded two account names and spawned 687 TNT
@@ -51,7 +68,10 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * <p>The rod is not a registry item: it is a vanilla fishing rod carrying
  * {@code gravis_strike_type}. That keeps the client free of new models and
- * means an old client build can still hold it.
+ * means an old client build can still hold it. Each rod is consumed on a
+ * successful strike, and the ten-second cooldown is the vanilla
+ * {@link net.minecraft.entity.player.ItemCooldownManager} group, so the
+ * overlay is the familiar one.
  */
 public final class OrbitalStrike {
 
@@ -60,8 +80,24 @@ public final class OrbitalStrike {
     private static final String NUKE = "nuke";
     private static final String STAB = "stab";
 
-    /** Last use per player, in milliseconds. */
-    private static final Map<UUID, Long> LAST_USE = new ConcurrentHashMap<>();
+    /**
+     * One item-cooldown group for both rods, so switching from a Nuke to a
+     * Stab does not let a player skip the ten seconds.
+     */
+    private static final Identifier STRIKE_GROUP =
+            Identifier.of("gravis", "strike");
+
+    private static final Gson GSON = new GsonBuilder()
+            .setPrettyPrinting()
+            .create();
+
+    /**
+     * {@code uuid|type} to the wall-clock times rods were handed out, so
+     * the five-day window is a rolling one and survives a restart.
+     */
+    private static final Map<String, List<Long>> GRANTS = new HashMap<>();
+
+    private static Path file;
 
     private OrbitalStrike() {
     }
@@ -94,6 +130,9 @@ public final class OrbitalStrike {
 
         UseItemCallback.EVENT.register(OrbitalStrike::useItem);
         UseBlockCallback.EVENT.register(OrbitalStrike::useBlock);
+
+        ServerLifecycleEvents.SERVER_STARTED.register(OrbitalStrike::load);
+        ServerLifecycleEvents.SERVER_STOPPING.register(server -> save());
     }
 
     /**
@@ -130,6 +169,10 @@ public final class OrbitalStrike {
                 && LuckPermsCompat.hasPermission(player.getUuid(), node);
     }
 
+    /* ---------------------------------------------------------------- */
+    /* Giving rods                                                      */
+    /* ---------------------------------------------------------------- */
+
     private static int give(
             CommandContext<ServerCommandSource> context,
             String type,
@@ -156,6 +199,27 @@ public final class OrbitalStrike {
             return 0;
         }
 
+        /*
+         * A perk holder may hand themselves a rod; giving one to somebody
+         * else is an operator action, otherwise any player could burn
+         * polkso's quota.
+         */
+        ServerPlayerEntity sender = context.getSource().getPlayer();
+
+        if (sender != null
+                && !sender.getUuid().equals(target.getUuid())
+                && !sender.getPermissions().hasPermission(
+                        new Permission.Level(PermissionLevel.GAMEMASTERS))) {
+            context.getSource().sendError(
+                    Text.literal("Only an operator can give a rod to someone else.")
+            );
+            return 0;
+        }
+
+        if (!allowGrant(context.getSource(), target, type)) {
+            return 0;
+        }
+
         ItemStack rod = createRod(type);
 
         if (!target.getInventory().insertStack(rod)) {
@@ -176,6 +240,78 @@ public final class OrbitalStrike {
         return 1;
     }
 
+    /**
+     * Rolling five-day quota, per player and per flavour. Each rod is one
+     * use, so this is also the number of strikes that flavour allows in
+     * the window.
+     */
+    private static boolean allowGrant(
+            ServerCommandSource source,
+            ServerPlayerEntity target,
+            String type
+    ) {
+        boolean nuke = NUKE.equals(type);
+        int limit = nuke
+                ? Gravis.CONFIG.strikeNukeLimit
+                : Gravis.CONFIG.strikeStabLimit;
+        int days = Math.max(1, Gravis.CONFIG.strikeLimitDays);
+
+        if (limit <= 0) {
+            source.sendError(
+                    Text.literal(capitalised(type) + " rods are disabled.")
+            );
+            return false;
+        }
+
+        long now = System.currentTimeMillis();
+        long window = days * 24L * 60L * 60L * 1000L;
+        String key = target.getUuidAsString() + "|" + type;
+
+        List<Long> times = GRANTS.computeIfAbsent(
+                key,
+                ignored -> new ArrayList<>()
+        );
+
+        times.removeIf(time -> now - time >= window);
+
+        if (times.size() >= limit) {
+            long wait = times.get(0) + window - now;
+
+            source.sendError(
+                    Text.literal(target.getName().getString()
+                            + ": " + times.size() + "/" + limit + " "
+                            + capitalised(type) + " rods in the last "
+                            + days + " days; next in " + formatDuration(wait))
+            );
+            return false;
+        }
+
+        times.add(now);
+        save();
+        return true;
+    }
+
+    private static String capitalised(String type) {
+        return NUKE.equals(type) ? "Nuke" : "Stab";
+    }
+
+    private static String formatDuration(long millis) {
+        long seconds = Math.max(0L, millis / 1000L);
+        long days = seconds / 86400L;
+        long hours = (seconds % 86400L) / 3600L;
+        long minutes = (seconds % 3600L) / 60L;
+
+        if (days > 0L) {
+            return days + "d " + hours + "h";
+        }
+
+        if (hours > 0L) {
+            return hours + "h " + minutes + "m";
+        }
+
+        return Math.max(1L, minutes) + "m";
+    }
+
     private static ItemStack createRod(String type) {
         ItemStack stack = new ItemStack(Items.FISHING_ROD);
 
@@ -183,13 +319,27 @@ public final class OrbitalStrike {
 
         stack.set(
                 DataComponentTypes.CUSTOM_NAME,
-                Text.literal(nuke ? "Orbital Nuke" : "Orbital Stab")
+                Text.literal(nuke ? "Nuke" : "Stab")
                         .formatted(nuke ? Formatting.GOLD : Formatting.RED)
         );
 
         NbtCompound data = new NbtCompound();
         data.putString(TYPE_KEY, type);
         stack.set(DataComponentTypes.CUSTOM_DATA, NbtComponent.of(data));
+
+        /*
+         * The vanilla item-cooldown group gives the same overlay and the
+         * same client-side block as an ender pearl. Everything with this
+         * group shares the ten seconds, including a fresh rod after the
+         * used one is consumed.
+         */
+        stack.set(
+                DataComponentTypes.USE_COOLDOWN,
+                new UseCooldownComponent(
+                        Math.max(1, Gravis.CONFIG.strikeCooldownSeconds),
+                        Optional.of(STRIKE_GROUP)
+                )
+        );
 
         /*
          * Glint is cosmetic and free; it also makes the rod impossible to
@@ -217,8 +367,12 @@ public final class OrbitalStrike {
         return NUKE.equals(type) || STAB.equals(type) ? type : null;
     }
 
+    /* ---------------------------------------------------------------- */
+    /* Using the rod                                                    */
+    /* ---------------------------------------------------------------- */
+
     private static ActionResult useItem(
-            net.minecraft.entity.player.PlayerEntity player,
+            PlayerEntity player,
             World world,
             Hand hand
     ) {
@@ -240,13 +394,15 @@ public final class OrbitalStrike {
             return ActionResult.SUCCESS;
         }
 
-        return fire(serverPlayer, serverWorld, type)
+        BlockPos target = findTarget(serverWorld, serverPlayer);
+
+        return fire(serverPlayer, serverWorld, type, stack, target)
                 ? ActionResult.SUCCESS
                 : ActionResult.FAIL;
     }
 
     private static ActionResult useBlock(
-            net.minecraft.entity.player.PlayerEntity player,
+            PlayerEntity player,
             World world,
             Hand hand,
             BlockHitResult hit
@@ -264,7 +420,12 @@ public final class OrbitalStrike {
             return ActionResult.SUCCESS;
         }
 
-        return fire(serverPlayer, serverWorld, type)
+        /*
+         * The hit result is the exact block under the crosshair, so use it
+         * instead of re-raycasting from the eye. This is the case that was
+         * landing on the player when they stood in grass or water.
+         */
+        return fire(serverPlayer, serverWorld, type, stack, hit.getBlockPos())
                 ? ActionResult.SUCCESS
                 : ActionResult.FAIL;
     }
@@ -272,7 +433,9 @@ public final class OrbitalStrike {
     private static boolean fire(
             ServerPlayerEntity player,
             ServerWorld world,
-            String type
+            String type,
+            ItemStack stack,
+            BlockPos target
     ) {
         if (!mayUse(player)) {
             player.sendMessage(
@@ -282,31 +445,15 @@ public final class OrbitalStrike {
             return false;
         }
 
-        long now = System.currentTimeMillis();
-        long cooldown = Math.max(0, Gravis.CONFIG.strikeCooldownSeconds) * 1000L;
-        Long last = LAST_USE.get(player.getUuid());
-
-        if (last != null && now - last < cooldown) {
-            long left = (cooldown - (now - last) + 999) / 1000;
-            player.sendMessage(
-                    Text.literal("Strike recharging: " + left + "s"),
-                    true
-            );
+        if (player.getItemCooldownManager().isCoolingDown(stack)) {
+            /* The vanilla overlay is already telling the player why. */
             return false;
         }
-
-        BlockPos target = findTarget(
-                world,
-                player.getEyePos(),
-                player.getRotationVec(1.0F)
-        );
 
         if (target == null) {
             player.sendMessage(Text.literal("No target in range"), true);
             return false;
         }
-
-        LAST_USE.put(player.getUuid(), now);
 
         int spawned = NUKE.equals(type)
                 ? nuke(world, target)
@@ -316,6 +463,19 @@ public final class OrbitalStrike {
             player.sendMessage(Text.literal("Nothing to hit there"), true);
             return false;
         }
+
+        /*
+         * Set the cooldown before the rod is consumed: the item-cooldown
+         * manager stores the group, so the next rod inherits the ten
+         * seconds even though this stack is about to disappear.
+         */
+        int ticks = Math.max(
+                1,
+                Gravis.CONFIG.strikeCooldownSeconds * 20
+        );
+
+        player.getItemCooldownManager().set(stack, ticks);
+        stack.decrement(1);
 
         world.playSound(
                 null,
@@ -346,40 +506,35 @@ public final class OrbitalStrike {
     }
 
     /**
-     * March along the view ray and return the first non-air block. Stops
-     * at an unloaded chunk instead of loading the world from a click.
+     * The crosshair target, found with the vanilla collider raycast. A
+     * hand-rolled air scan used to stop on tall grass or water at the
+     * player's own feet, which is why the charges landed on the shooter.
      */
     private static BlockPos findTarget(
             ServerWorld world,
-            Vec3d start,
-            Vec3d direction
+            ServerPlayerEntity player
     ) {
         double range = Math.max(1.0, Gravis.CONFIG.strikeRange);
+        Vec3d start = player.getEyePos();
+        Vec3d direction = player.getRotationVec(1.0F).normalize();
+        Vec3d end = start.add(direction.multiply(range));
 
-        for (double distance = 0.0; distance <= range; distance += 0.5) {
-            Vec3d point = start.add(direction.multiply(distance));
+        BlockHitResult hit = world.raycast(new RaycastContext(
+                start,
+                end,
+                RaycastContext.ShapeType.COLLIDER,
+                RaycastContext.FluidHandling.NONE,
+                player
+        ));
 
-            int x = (int) Math.floor(point.x);
-            int y = (int) Math.floor(point.y);
-            int z = (int) Math.floor(point.z);
-
-            if (!world.getChunkManager().isChunkLoaded(x >> 4, z >> 4)) {
-                return null;
-            }
-
-            BlockPos pos = new BlockPos(x, y, z);
-
-            if (world.isOutOfHeightLimit(pos)) {
-                continue;
-            }
-
-            if (!world.getBlockState(pos).isAir()) {
-                return pos;
-            }
-        }
-
-        return null;
+        return hit.getType() == HitResult.Type.BLOCK
+                ? hit.getBlockPos()
+                : null;
     }
+
+    /* ---------------------------------------------------------------- */
+    /* The two patterns                                                 */
+    /* ---------------------------------------------------------------- */
 
     private static int nuke(ServerWorld world, BlockPos target) {
         int cap = Math.max(1, Gravis.CONFIG.strikeMaxTnt);
@@ -460,5 +615,57 @@ public final class OrbitalStrike {
         }
 
         return count;
+    }
+
+    /* ---------------------------------------------------------------- */
+    /* Storage                                                          */
+    /* ---------------------------------------------------------------- */
+
+    private static void load(MinecraftServer server) {
+        file = server.getSavePath(WorldSavePath.ROOT)
+                .resolve("gravis-strike.json");
+
+        GRANTS.clear();
+
+        if (!Files.exists(file)) {
+            return;
+        }
+
+        try (Reader reader = Files.newBufferedReader(file)) {
+            Data data = GSON.fromJson(reader, Data.class);
+
+            if (data != null && data.grants != null) {
+                GRANTS.putAll(data.grants);
+            }
+        } catch (Exception exception) {
+            Gravis.LOGGER.error(
+                    "Could not read {}; the strike quotas start empty.",
+                    file,
+                    exception
+            );
+        }
+    }
+
+    private static void save() {
+        if (file == null) {
+            return;
+        }
+
+        Data data = new Data();
+        data.grants = new HashMap<>(GRANTS);
+
+        try {
+            Files.createDirectories(file.getParent());
+
+            try (Writer writer = Files.newBufferedWriter(file)) {
+                GSON.toJson(data, writer);
+            }
+        } catch (IOException exception) {
+            Gravis.LOGGER.error("Could not save {}", file, exception);
+        }
+    }
+
+    private static final class Data {
+        Map<String, List<Long>> grants = new HashMap<>();
     }
 }
