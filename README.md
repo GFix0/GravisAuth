@@ -126,6 +126,86 @@ scoreboard teams through its API, not the command, so nothing on the server
 depends on the vanilla command. Vanilla `/team add/list/modify/...` is gone;
 use `/team` for player teams instead.
 
+## The Wasteland
+
+A private dimension stacked directly under the Overworld, owned by one
+player. It is a built-in datapack plus a small controller; there is no
+portal and no command needed to get in.
+
+**Geometry.** The Overworld's own bedrock is at `y=-64`. The Wasteland
+ends at `y=-1` with a bedrock roof, `-1..-150` is air, and the terrain
+(mud on top, deepslate below) starts around `y=-150` and runs down to its
+own floor. The two worlds share x/z, so falling out of the Overworld drops
+you into the same column.
+
+**Getting in and out.** Any player who falls below `y=-66` in the
+Overworld is moved to the Wasteland at the same x/z, keeping their fall.
+The way out is something the owner built — a staircase that reaches the
+roof (`y >= -1` sends you to the Overworld surface at the same x/z) or a
+nether portal, which leads to the Nether and then home. The owner can
+also use `/wasteland out`.
+
+**Who is the owner.** The LuckPerms node `gravis.wasteland.owner`. When
+LuckPerms is present the node is the only source of truth, so op level 4
+does not make somebody an owner on the real server. Singleplayer, and a
+dev server without LuckPerms, fall back to op level 4.
+
+**Building.** Only the owner may place or break blocks; everyone else
+gets "The Wasteland is not yours to shape." The node
+`gravis.wasteland.build` grants building without ownership.
+
+**The owner inside.** Strength I, Saturation and +5 hearts (a persistent
+`max_health` modifier), applied on entry and removed on exit. The owner's
+spawn is the Wasteland: the first join of the season drops them there,
+`/wasteland spawn` moves the point, and death respawns there.
+
+**The Totem of Wasteland.** `gravis:totem_of_wasteland`, an epic item
+with `gravis:curse_of_wasteland` on it. It saves the carrier like a
+vanilla totem but is not consumed; it goes on a ten-minute cooldown
+instead. The cooldown is stored in `gravis-wasteland.json`, not on the
+item, so a relog or a death cannot reset it. On death it is lifted out
+of the inventory before the drop and handed back on respawn, so the owner
+never loses it.
+
+The curse is a real enchantment and shows in the tooltip. Anyone except
+the owner who carries the totem anywhere in their inventory gets Darkness
+and Wither.
+
+**The client.** Non-owners do not see their XYZ in F3 while in the
+Wasteland, and the dimension-change loading screen is not painted on the
+way in or out, so the fall reads as one movement.
+
+**Commands.**
+
+| Command | Who | Effect |
+| --- | --- | --- |
+| `/wasteland` | anyone | status: dimension, spawn, owner flag |
+| `/wasteland enter` | owner | teleport to the Wasteland spawn |
+| `/wasteland out` | owner | teleport to the Overworld surface |
+| `/wasteland spawn` | owner | set the spawn to where you stand |
+| `/wasteland totem` | owner | hand yourself the totem again |
+
+**Storage.** `gravis-wasteland.json` in the world root holds the spawn,
+the totem-granted flag, the pending-totem set, the first-join set and the
+totem cooldowns. It is wiped with the world, which is what makes a season
+reset a clean slate.
+
+**Worldgen.** Everything except the pale-oak spikes and the bedrock roof
+is plain JSON in `data/gravis/`: dimension type (black sky, fixed time,
+no skylight, `-320..0`), noise settings (surface at `-150`, bedrock at
+the bottom), an empty-spawner biome, a narrow `canyon` carver and the
+ore placed features. The two code features are registered in
+`WastelandFeatures`; both only write inside the generating chunk.
+
+**Config.** `wastelandEnabled` turns the controller off without removing
+the dimension; `wastelandOwnerPermission` and `wastelandBuildPermission`
+are the LuckPerms nodes; `wastelandOwnerSpawn` controls the first-join
+and death teleport.
+
+**Self-test.** `GRAVIS_WASTELAND_SELFTEST=1` makes the server check the
+dimension, the item and curse registries, the totem stack, the roof, the
+air gap and the surface band on startup, and log one line per check.
+
 ## Hidden players in tab completion
 
 Chat completion is computed on the client, from the command tree the server
@@ -154,6 +234,10 @@ the first start, so an upgrade keeps its database credentials):
   "endOpenAt": "2026-11-19T18:00:00Z",
   "firstJoinWelcome": true,
   "updateCheck": true,
+  "wastelandEnabled": true,
+  "wastelandOwnerPermission": "gravis.wasteland.owner",
+  "wastelandBuildPermission": "gravis.wasteland.build",
+  "wastelandOwnerSpawn": true,
   "database": {
     "host": "127.0.0.1",
     "port": 3306,
