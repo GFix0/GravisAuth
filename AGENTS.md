@@ -268,14 +268,16 @@ share behaviour:
 
 ## Current state (2026-12-04)
 
-- **1.4.1** shipped to prod and published on the site (`latest.txt` 1.4.1,
-  `mods` 1.4.1). Season 2 world is live with player inventories, echests,
-  stats, advancements and positions carried over.
+- **1.4.2** shipped to prod and published on the site (`latest.txt` 1.4.2,
+  `mods` 1.4.2). Season 2 world is live with player inventories, echests,
+  stats, advancements and positions carried over; the Wasteland hut is
+  placed at -27657/-397/12657 with role-based loot.
 - 1.4.x added: `/strike info` + sky beam + charge sound, Wasteland caches
-  with the Ascender, in-game `/report` into site tickets, client/server
-  split (client has no server code and no worldgen; data lives in the
-  nested server-only `gravis-wasteland-data` mod), `deploy/` ops files.
-- Site 1.4.1: `/leaderboards` and `/player/<name>` read `world/stats` via
+  with the Ascender, the hut structure with loot tables, in-game `/report`
+  into site tickets, client/server split (client has no server code and no
+  worldgen; data lives in the nested server-only `gravis-wasteland-data`
+  mod), `deploy/` ops files.
+- Site 1.4.2: `/leaderboards` and `/player/<name>` read `world/stats` via
   a 10-minute `admin` cron that mirrors them into `storage/` because
   Apache is confined to `/var/www`.
 - Pending root steps: `INSERT` on `tickets` + `ticket_messages` for
