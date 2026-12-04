@@ -15,7 +15,10 @@
     "DamageTrackerMixin",
     "ChatPrefixMixin",
     "ServerPlayerEntityMixin",
-    "PlayerInventoryMixin"
+    "PlayerInventoryMixin",
+    "MultiNoiseBiomeSourceMixin",
+    "AquiferSamplerMixin",
+    "BiomeSourceMixin"
   ],
   "injectors": {
     "defaultRequire": 1

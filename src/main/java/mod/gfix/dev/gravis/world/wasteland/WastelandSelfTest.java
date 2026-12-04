@@ -15,9 +15,10 @@ import net.minecraft.util.math.BlockPos;
 
 /**
  * Checks the parts of the wasteland that do not need a client: the
- * dimension loaded, the totem item and its curse are in the registries,
- * the item builder produces a cursed stack, and the ground scan lands in
- * the expected band.
+ * Overworld generated with the deeper height, the totem item and its
+ * curse are in the registries, the item builder produces a cursed stack,
+ * and the ground scan lands in the expected band with the wasteland biome
+ * under the floor.
  *
  * <p>Off by default, enabled with {@code GRAVIS_WASTELAND_SELFTEST=1},
  * so a build can be checked on a machine that has no second account.
@@ -29,9 +30,16 @@ public final class WastelandSelfTest {
 
     public static void run() {
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
-            ServerWorld world = server.getWorld(Wasteland.KEY);
+            ServerWorld world = server.getOverworld();
 
-            check("dimension loaded", world != null);
+            check("overworld loaded", world != null);
+
+            if (world != null) {
+                check("overworld floor at y=-320",
+                        world.getBottomY() == -320);
+                check("overworld height 704",
+                        world.getHeight() == 704);
+            }
 
             check("totem item registered", Registries.ITEM.get(
                     Identifier.of("gravis", "totem_of_wasteland")
@@ -65,24 +73,42 @@ public final class WastelandSelfTest {
 
             if (world != null) {
                 double y = Wasteland.terrainY(world, 0, 0);
-                check("surface in band", y > -170.0D && y < -130.0D);
-                check("surface under the roof", y < Wasteland.TOP_Y);
+                check("surface in band",
+                        y > Wasteland.SURFACE_MIN_Y
+                                && y < Wasteland.SURFACE_MAX_Y);
+                check("surface under the roof", y < Wasteland.ROOF_Y);
 
-                check("bedrock roof at the top", world.getBlockState(
-                        new BlockPos(0, Wasteland.TOP_Y, 0)
+                check("bedrock floor at y=-64", world.getBlockState(
+                        new BlockPos(0, Wasteland.ROOF_Y, 0)
                 ).isOf(Blocks.BEDROCK));
 
-                check("air gap under the roof", world.getBlockState(
-                        new BlockPos(0, -60, 0)
-                ).isAir() && world.getBlockState(
-                        new BlockPos(0, -120, 0)
-                ).isAir());
+                check("gap is air from -70 to -140",
+                        world.getBlockState(new BlockPos(0, -70, 0)).isAir()
+                                && world.getBlockState(
+                                        new BlockPos(0, -100, 0)).isAir()
+                                && world.getBlockState(
+                                        new BlockPos(0, -140, 0)).isAir());
 
-                check("wasteland biome at the surface", world.getBiome(
+                Identifier surfaceBiome = world.getBiome(
                         new BlockPos(0, (int) y - 1, 0)
-                ).getKey().map(key -> key.getValue().equals(
+                ).getKey().map(key -> key.getValue()).orElse(null);
+
+                check("wasteland biome at the surface ("
+                                + surfaceBiome + ")",
+                        Identifier.of("gravis", "wasteland")
+                                .equals(surfaceBiome));
+
+                check("overworld biome above the floor", world.getBiome(
+                        new BlockPos(0, 100, 0)
+                ).getKey().map(key -> !key.getValue().equals(
                         Identifier.of("gravis", "wasteland")
                 )).orElse(false));
+            }
+
+            if (!Gravis.CONFIG.wastelandEnabled) {
+                Gravis.LOGGER.warn(
+                        "selftest wasteland: disabled in the config"
+                );
             }
         });
     }

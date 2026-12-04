@@ -129,10 +129,10 @@ public class GravisConfig {
     public double strikeRange = 256.0;
 
     /**
-     * The wasteland dimension: the owner's private deep world under the
-     * Overworld. Turning this off stops the void fall, the spawn, the
-     * buffs and the build protection; the dimension itself still
-     * generates.
+     * The Wasteland: the owner's private deep world under the Overworld.
+     * Turning this off stops the spawn, the buffs, the build protection
+     * and the totem; the terrain itself is part of the Overworld and is
+     * already baked into the world.
      */
     public boolean wastelandEnabled = true;
 

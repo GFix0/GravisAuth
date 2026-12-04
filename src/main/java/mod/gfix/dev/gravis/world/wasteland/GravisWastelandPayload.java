@@ -9,11 +9,10 @@ import net.minecraft.util.Identifier;
 /**
  * Tells a client whether the player is the wasteland owner.
  *
- * <p>The client already knows which dimension it is in, so this only
- * carries the one fact it cannot see: whether the local player owns the
- * place. The debug HUD mixin uses it to hide the coordinates from
- * everybody else, and the owner check is a LuckPerms node, which only
- * the server can read.
+ * <p>The client can see its own depth, but not whether the player owns
+ * the place: that is a LuckPerms node, which only the server can read.
+ * The debug HUD mixin uses this flag to decide whether to show the
+ * coordinates under the Overworld floor.
  */
 public record GravisWastelandPayload(boolean owner) implements CustomPayload {
 

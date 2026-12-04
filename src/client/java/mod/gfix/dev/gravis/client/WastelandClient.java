@@ -1,26 +1,24 @@
 package mod.gfix.dev.gravis.client;
 
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.util.Identifier;
-import net.minecraft.world.World;
 
 /**
  * The client half of the wasteland: remembers whether the local player
- * owns the dimension, so the debug HUD can hide the coordinates from
- * everybody else, and whether the next loading screen is a wasteland
- * entry, so the transition can be painted as one continuous fall.
+ * owns the place, so the debug HUD can hide the coordinates from
+ * everybody else.
  *
- * <p>The owner flag is a LuckPerms node and only the server can read it;
- * it arrives on {@code gravis:wasteland} on join and whenever the player
- * changes dimension.
+ * <p>The Wasteland is the bottom of the Overworld, not a dimension, so
+ * membership is a depth: everything below y=-64 is the Wasteland. The
+ * owner flag is a LuckPerms node and only the server can read it; it
+ * arrives on {@code gravis:wasteland} on join and whenever the player
+ * changes world.
  */
 public final class WastelandClient {
 
-    private static final Identifier WASTELAND =
-            Identifier.of("gravis", "wasteland");
+    /** The Overworld floor; everything below is the Wasteland. */
+    public static final int ROOF_Y = -64;
 
     private static boolean owner;
-    private static boolean loading;
 
     private WastelandClient() {
     }
@@ -29,31 +27,24 @@ public final class WastelandClient {
         owner = value;
     }
 
-    public static void setLoading(boolean value) {
-        loading = value;
-    }
-
     public static void clear() {
         owner = false;
-        loading = false;
-    }
-
-    public static boolean isWasteland(World world) {
-        return world != null
-                && world.getRegistryKey().getValue().equals(WASTELAND);
-    }
-
-    public static boolean hideCoordinates(World world) {
-        return isWasteland(world) && !owner;
     }
 
     /**
-     * True when the loading screen belongs to a wasteland entry. The
-     * network handler knows the destination before the screen is built;
-     * the screen itself does not, so the flag is set on the way in and
-     * cleared by the next dimension change.
+     * True when the local player is under the Overworld floor and is not
+     * the owner. Checked against the player's own position because there
+     * is no separate world to key on any more.
      */
-    public static boolean hideLoadingScreen() {
-        return loading || isWasteland(MinecraftClient.getInstance().world);
+    public static boolean hideCoordinates() {
+        if (owner) {
+            return false;
+        }
+
+        MinecraftClient client = MinecraftClient.getInstance();
+
+        return client != null
+                && client.player != null
+                && client.player.getY() < ROOF_Y;
     }
 }

@@ -29,7 +29,7 @@ public class PlayerPositionDebugHudEntryMixin {
             WorldChunk chunk,
             CallbackInfo callback
     ) {
-        if (WastelandClient.hideCoordinates(world)) {
+        if (WastelandClient.hideCoordinates()) {
             callback.cancel();
         }
     }

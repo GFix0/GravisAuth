@@ -32,8 +32,10 @@ import net.minecraft.item.BlockItem;
 import net.minecraft.item.BucketItem;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
+import net.minecraft.registry.Registry;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.registry.RegistryKeys;
+import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.command.CommandManager;
 import net.minecraft.server.command.ServerCommandSource;
@@ -51,6 +53,7 @@ import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.Heightmap;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldProperties;
+import net.minecraft.world.biome.Biome;
 
 import java.io.IOException;
 import java.io.Reader;
@@ -59,37 +62,61 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * The Wasteland: a mud-and-deepslate dimension stacked directly under the
- * Overworld.
+ * The Wasteland: the bottom of the Overworld.
  *
- * <p>Geometry: the dimension ends at y=-1 with a bedrock roof, the air
- * between the roof and the ground is empty, and the terrain starts around
- * y=-150 and runs down to the bottom. Falling through the Overworld
- * bedrock therefore drops a player into the same x/z in the Wasteland;
- * no portal and no command are involved, and the client's loading screen
- * is hidden by a mixin so the fall reads as one continuous movement.
+ * <p>There is no second dimension. The Overworld is generated from
+ * y=-320 up instead of from y=-64, the vanilla terrain above the old
+ * floor is untouched, the space from the old floor down to the terrain
+ * is left empty, and the Wasteland fills everything below it. Falling
+ * through a hole in the Overworld bedrock is therefore a plain fall into
+ * the bottom of the same world: no teleport, no loading screen and no
+ * dimension change.
  *
- * <p>Only the owner ({@code gravis.wasteland.owner}, op level 4, or
- * singleplayer) may place and break blocks. Everybody else can fall in,
- * but has to find something the owner built to get back out.
+ * <p>Membership is a depth, not a world key: {@link #ROOF_Y} and below is
+ * the Wasteland. A mixin on the multi-noise biome source hands out the
+ * wasteland biome under the floor, and the buffs, the build lock and the
+ * hidden coordinates all key off the same depth.
+ *
+ * <p>Only the owner ({@code gravis.wasteland.owner}, or op level 4 when
+ * LuckPerms is absent) may place and break blocks. Everybody else can
+ * fall in, but has to find something the owner built to get back out.
  */
 public final class Wasteland {
 
-    public static final RegistryKey<World> KEY = RegistryKey.of(
-            RegistryKeys.WORLD,
+    /** The Overworld floor; everything below is the Wasteland. */
+    public static final int ROOF_Y = -64;
+
+    /**
+     * Bottom of the empty band between the floor and the terrain. Below
+     * this the Wasteland density starts, above it the noise settings
+     * force pure air.
+     */
+    public static final int GAP_MIN_Y = -150;
+
+    /** The band the generated Wasteland surface is expected in. */
+    public static final int SURFACE_MIN_Y = -170;
+    public static final int SURFACE_MAX_Y = -130;
+
+    public static final RegistryKey<Biome> BIOME = RegistryKey.of(
+            RegistryKeys.BIOME,
             Identifier.of("gravis", "wasteland")
     );
 
-    /** The top layer of the Wasteland, filled with bedrock by the roof. */
-    public static final int TOP_Y = -1;
+    /**
+     * Resolved lazily from the live registry the first time the biome
+     * source asks for a block under the floor. It cannot be resolved at
+     * {@code SERVER_STARTING}: that event fires before {@code initServer}
+     * loads the data-pack registries, so the wasteland biome is not in
+     * the registry yet. By generation time it is.
+     */
+    private static volatile RegistryEntry<Biome> biome;
 
-    /** Below this Overworld y a player is inside the void. */
-    private static final int VOID_TRIGGER_Y = -66;
+    /** The server, captured when it starts, for the lazy biome lookup. */
+    private static volatile MinecraftServer server;
 
     private static final Identifier HEALTH_ID =
             Identifier.of("gravis", "wasteland_health");
@@ -136,7 +163,11 @@ public final class Wasteland {
                 GravisWastelandPayload.CODEC
         );
 
-        ServerLifecycleEvents.SERVER_STARTED.register(Wasteland::load);
+        ServerLifecycleEvents.SERVER_STARTING.register(Wasteland::captureServer);
+        ServerLifecycleEvents.SERVER_STARTED.register(server -> {
+            resolveBiome(server);
+            load(server);
+        });
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> save());
         ServerTickEvents.END_WORLD_TICK.register(Wasteland::tick);
         ServerPlayConnectionEvents.JOIN.register(
@@ -159,6 +190,70 @@ public final class Wasteland {
                 (dispatcher, registryAccess, environment) ->
                         register(dispatcher)
         );
+    }
+
+    /* ---------------------------------------------------------------- */
+    /* Where the Wasteland is                                           */
+    /* ---------------------------------------------------------------- */
+
+    /** The biome entry the worldgen hook hands out under {@link #ROOF_Y}. */
+    public static RegistryEntry<Biome> biome() {
+        RegistryEntry<Biome> resolved = biome;
+
+        if (resolved != null) {
+            return resolved;
+        }
+
+        MinecraftServer current = server;
+
+        if (current == null) {
+            return null;
+        }
+
+        return resolveBiome(current);
+    }
+
+    public static boolean inWasteland(ServerPlayerEntity player) {
+        return player != null
+                && !player.isSpectator()
+                && player.getEntityWorld().getRegistryKey()
+                .equals(World.OVERWORLD)
+                && player.getY() < ROOF_Y;
+    }
+
+    private static void captureServer(MinecraftServer current) {
+        server = current;
+    }
+
+    private static RegistryEntry<Biome> resolveBiome(MinecraftServer current) {
+        RegistryEntry<Biome> resolved = biome;
+
+        if (resolved != null) {
+            return resolved;
+        }
+
+        try {
+            Registry<Biome> registry = current.getRegistryManager()
+                    .getOrThrow(RegistryKeys.BIOME);
+
+            resolved = registry.getEntry(BIOME.getValue()).orElse(null);
+
+            if (resolved != null) {
+                biome = resolved;
+                Gravis.LOGGER.info(
+                        "Wasteland: biome {} resolved",
+                        BIOME.getValue()
+                );
+            }
+        } catch (Exception exception) {
+            Gravis.LOGGER.error(
+                    "Wasteland: could not resolve the biome; "
+                            + "the deep Overworld stays vanilla.",
+                    exception
+            );
+        }
+
+        return resolved;
     }
 
     /* ---------------------------------------------------------------- */
@@ -260,8 +355,7 @@ public final class Wasteland {
         }
 
         Gravis.LOGGER.info(
-                "Wasteland: {} loaded, spawn {}, totem {}",
-                server.getWorld(KEY) == null ? "MISSING" : "dimension",
+                "Wasteland: deep Overworld, spawn {}, totem {}",
                 hasSpawn ? "set" : "default",
                 totemGranted ? "granted" : "pending"
         );
@@ -324,46 +418,26 @@ public final class Wasteland {
             return;
         }
 
-        /*
-         * Teleporting moves the player out of this world's list, so the
-         * loops below run over a copy.
-         */
-        List<ServerPlayerEntity> players = new ArrayList<>(world.getPlayers());
-        MinecraftServer server = world.getServer();
-
-        /*
-         * The teleports are queued instead of run here: this is
-         * END_WORLD_TICK, i.e. the server is in the middle of iterating
-         * its worlds, and moving a player between two of them re-enters
-         * the chunk-loading manager for a world that is not ticking.
-         * That produced a NullPointerException in
-         * ChunkLevelManager.handleChunkLeave. The queue drains at the
-         * end of the same tick, after the world loop.
-         */
-        if (world.getRegistryKey().equals(World.OVERWORLD)) {
-            for (ServerPlayerEntity player : players) {
-                if (!player.isSpectator()
-                        && player.getY() < VOID_TRIGGER_Y) {
-                    server.execute(() -> enterFromVoid(player));
-                } else {
-                    removeBuffs(player);
-                }
-            }
-
-            return;
-        }
-
-        if (!world.getRegistryKey().equals(KEY)) {
-            for (ServerPlayerEntity player : players) {
+        if (!world.getRegistryKey().equals(World.OVERWORLD)) {
+            /*
+             * The buffs are ours and must not follow the owner into
+             * another dimension; the depth check only means something in
+             * the Overworld.
+             */
+            for (ServerPlayerEntity player
+                    : new ArrayList<>(world.getPlayers())) {
                 removeBuffs(player);
             }
 
             return;
         }
 
-        for (ServerPlayerEntity player : players) {
-            if (player.getY() >= TOP_Y) {
-                server.execute(() -> exitToOverworld(player));
+        MinecraftServer server = world.getServer();
+
+        for (ServerPlayerEntity player
+                : new ArrayList<>(world.getPlayers())) {
+            if (!inWasteland(player)) {
+                removeBuffs(player);
                 continue;
             }
 
@@ -380,57 +454,13 @@ public final class Wasteland {
         }
     }
 
-    private static void enterFromVoid(ServerPlayerEntity player) {
-        if (player.isRemoved()
-                || !player.getEntityWorld().getRegistryKey()
-                .equals(World.OVERWORLD)
-                || player.getY() >= VOID_TRIGGER_Y
-                || player.isSpectator()) {
-            return;
-        }
-
-        ServerWorld wasteland = wasteland(
-                player.getEntityWorld().getServer()
-        );
-
-        if (wasteland == null) {
-            return;
-        }
-
-        Vec3d velocity = player.getVelocity();
-        double x = player.getX();
-        double y = Math.max(
-                player.getY(),
-                wasteland.getBottomY() + 2
-        );
-        double z = player.getZ();
-
-        wasteland.getChunk(
-                (int) Math.floor(x) >> 4,
-                (int) Math.floor(z) >> 4
-        );
-
-        player.teleport(
-                wasteland,
-                x,
-                y,
-                z,
-                Set.of(),
-                player.getYaw(),
-                player.getPitch(),
-                false
-        );
-
-        player.setVelocity(velocity);
-        player.fallDistance = 0.0D;
-
-        sendPayload(player);
-    }
-
-    private static void exitToOverworld(ServerPlayerEntity player) {
-        if (player.isRemoved()
-                || !player.getEntityWorld().getRegistryKey().equals(KEY)
-                || player.getY() < TOP_Y) {
+    /**
+     * Lifts a player to the top of the Overworld at their current x/z.
+     * Used by {@code /wasteland out}; the owner's normal way out is the
+     * staircase they built, and a nether portal goes through the Nether.
+     */
+    private static void exitToSurface(ServerPlayerEntity player) {
+        if (player.isRemoved()) {
             return;
         }
 
@@ -440,8 +470,6 @@ public final class Wasteland {
 
         int x = player.getBlockX();
         int z = player.getBlockZ();
-
-        overworld.getChunk(x >> 4, z >> 4);
 
         int y = overworld.getTopY(
                 Heightmap.Type.MOTION_BLOCKING_NO_LEAVES,
@@ -472,25 +500,21 @@ public final class Wasteland {
             return;
         }
 
-        ServerWorld wasteland = wasteland(
-                player.getEntityWorld().getServer()
-        );
-
-        if (wasteland == null) {
-            return;
-        }
+        ServerWorld overworld = player.getEntityWorld()
+                .getServer()
+                .getOverworld();
 
         double x = hasSpawn ? spawnX : 0.5D;
         double z = hasSpawn ? spawnZ : 0.5D;
-        double y = hasSpawn ? spawnY : terrainY(wasteland, 0, 0);
+        double y = hasSpawn ? spawnY : terrainY(overworld, 0, 0);
 
-        wasteland.getChunk(
+        overworld.getChunk(
                 (int) Math.floor(x) >> 4,
                 (int) Math.floor(z) >> 4
         );
 
         player.teleport(
-                wasteland,
+                overworld,
                 x,
                 y,
                 z,
@@ -512,13 +536,12 @@ public final class Wasteland {
     }
 
     /**
-     * Points the owner's vanilla respawn at the wasteland spawn.
+     * Points the owner's vanilla respawn at the Wasteland spawn.
      *
-     * <p>Without this the death screen respawns them at the Overworld
-     * world spawn for a tick before the deferred teleport moves them,
-     * which shows the loading screen and a flash of the wrong world.
-     * The forced flag is what lets a plain air block be a spawn point,
-     * the same way {@code /spawnpoint} does.
+     * <p>The spawn is a forced Overworld spawn under the floor. Vanilla
+     * respawns straight there with no teleport, so there is no frame in
+     * the wrong place. The forced flag is what lets a plain air block be
+     * a spawn point, the same way {@code /spawnpoint} does.
      */
     private static void anchorSpawn(
             ServerPlayerEntity player,
@@ -531,7 +554,7 @@ public final class Wasteland {
         player.setSpawnPoint(
                 new ServerPlayerEntity.Respawn(
                         WorldProperties.SpawnPoint.create(
-                                KEY,
+                                World.OVERWORLD,
                                 pos,
                                 player.getYaw(),
                                 0.0F
@@ -580,13 +603,11 @@ public final class Wasteland {
 
             /*
              * Always move to the spawn on the first join of the
-             * season, even if the saved position is already in the
-             * wasteland: a player who logged out above the roof would
-             * otherwise be bounced straight back to the overworld by
-             * the tick below.
+             * season, even if the saved position is already under the
+             * floor: the spawn is the season's starting point.
              */
             teleportToSpawn(player);
-        } else if (player.getEntityWorld().getRegistryKey().equals(KEY)) {
+        } else if (inWasteland(player)) {
             applyBuffs(player);
         }
     }
@@ -629,7 +650,9 @@ public final class Wasteland {
     ) {
         sendPayload(player);
 
-        if (destination.getRegistryKey().equals(KEY) && isOwner(player)) {
+        if (destination.getRegistryKey().equals(World.OVERWORLD)
+                && player.getY() < ROOF_Y
+                && isOwner(player)) {
             applyBuffs(player);
         } else {
             removeBuffs(player);
@@ -710,7 +733,8 @@ public final class Wasteland {
             BlockEntity blockEntity
     ) {
         if (!(world instanceof ServerWorld)
-                || !world.getRegistryKey().equals(KEY)
+                || !world.getRegistryKey().equals(World.OVERWORLD)
+                || pos.getY() >= ROOF_Y
                 || !(player instanceof ServerPlayerEntity serverPlayer)) {
             return true;
         }
@@ -729,7 +753,8 @@ public final class Wasteland {
             Hand hand,
             BlockHitResult hit
     ) {
-        if (!world.getRegistryKey().equals(KEY)
+        if (!world.getRegistryKey().equals(World.OVERWORLD)
+                || hit.getBlockPos().getY() >= ROOF_Y
                 || !(world instanceof ServerWorld)
                 || !(player instanceof ServerPlayerEntity serverPlayer)) {
             return ActionResult.PASS;
@@ -751,7 +776,8 @@ public final class Wasteland {
     ) {
         ItemStack stack = player.getStackInHand(hand);
 
-        if (world.getRegistryKey().equals(KEY)
+        if (world.getRegistryKey().equals(World.OVERWORLD)
+                && player.getY() < ROOF_Y
                 && world instanceof ServerWorld
                 && player instanceof ServerPlayerEntity serverPlayer
                 && !mayBuild(serverPlayer)
@@ -817,20 +843,16 @@ public final class Wasteland {
             return 0;
         }
 
-        ServerWorld wasteland = wasteland(
-                player.getEntityWorld().getServer()
-        );
-
         String spawn = hasSpawn
                 ? String.format("%.1f %.1f %.1f", spawnX, spawnY, spawnZ)
                 : "default";
 
         context.getSource().sendFeedback(
                 () -> Text.literal(
-                        "Wasteland: "
-                                + (wasteland == null ? "MISSING" : "loaded")
+                        "Wasteland: below y=" + ROOF_Y
                                 + ", spawn " + spawn
                                 + ", owner " + (isOwner(player) ? "yes" : "no")
+                                + ", you " + (inWasteland(player) ? "in" : "out")
                 ),
                 false
         );
@@ -852,16 +874,16 @@ public final class Wasteland {
             return 0;
         }
 
-        if (player.getEntityWorld().getRegistryKey().equals(KEY)) {
+        if (inWasteland(player)) {
             context.getSource().sendError(
                     Text.literal("You are already there.")
             );
             return 0;
         }
 
-        if (wasteland(player.getEntityWorld().getServer()) == null) {
+        if (biome() == null) {
             context.getSource().sendError(
-                    Text.literal("The wasteland dimension did not load; check the log.")
+                    Text.literal("The wasteland worldgen did not load; check the log.")
             );
             return 0;
         }
@@ -884,14 +906,14 @@ public final class Wasteland {
             return 0;
         }
 
-        if (!player.getEntityWorld().getRegistryKey().equals(KEY)) {
+        if (!inWasteland(player)) {
             context.getSource().sendError(
                     Text.literal("You are not in the Wasteland.")
             );
             return 0;
         }
 
-        exitToOverworld(player);
+        exitToSurface(player);
         return 1;
     }
 
@@ -909,7 +931,7 @@ public final class Wasteland {
             return 0;
         }
 
-        if (!player.getEntityWorld().getRegistryKey().equals(KEY)) {
+        if (!inWasteland(player)) {
             context.getSource().sendError(
                     Text.literal("Stand in the Wasteland first.")
             );
@@ -977,18 +999,15 @@ public final class Wasteland {
         }
     }
 
-    private static ServerWorld wasteland(MinecraftServer server) {
-        return server.getWorld(KEY);
-    }
-
     /**
-     * The first free block above the ground, scanning down from below the
-     * bedrock roof so the roof itself is not mistaken for the surface.
+     * The first free block above the deep terrain, scanning down from
+     * under the Overworld floor so the floor is not mistaken for the
+     * surface. The empty gap and the pale-oak spikes are skipped.
      */
     static double terrainY(ServerWorld world, int x, int z) {
         world.getChunk(x >> 4, z >> 4);
 
-        for (int y = TOP_Y - 2; y > world.getBottomY(); y--) {
+        for (int y = ROOF_Y - 2; y > world.getBottomY(); y--) {
             BlockState state = world.getBlockState(new BlockPos(x, y, z));
 
             if (state.isAir() || !state.getFluidState().isEmpty()) {
@@ -1011,7 +1030,7 @@ public final class Wasteland {
              * this column, the scan walks up past it instead of placing
              * the player inside the trunk.
              */
-            for (int above = y + 1; above <= TOP_Y - 2; above++) {
+            for (int above = y + 1; above <= ROOF_Y - 2; above++) {
                 if (world.getBlockState(new BlockPos(x, above, z)).isAir()) {
                     return above;
                 }

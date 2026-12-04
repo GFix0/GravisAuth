@@ -9,33 +9,29 @@ import net.minecraft.registry.Registry;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.random.Random;
-import net.minecraft.world.Heightmap;
 import net.minecraft.world.StructureWorldAccess;
 import net.minecraft.world.gen.feature.DefaultFeatureConfig;
 import net.minecraft.world.gen.feature.Feature;
 import net.minecraft.world.gen.feature.util.FeatureContext;
 
 /**
- * The two worldgen pieces the datapack cannot express: giant wooden
- * spikes and the bedrock roof.
+ * Giant pale-oak spikes, the one piece of the Wasteland that JSON cannot
+ * express: vanilla has no "tapered log column" feature.
  *
- * <p>Everything else about the wasteland (dimension type, noise
- * settings, biome, carvers, ores) is plain JSON under
- * {@code data/gravis/} and ships inside the jar, which Fabric loads as a
- * built-in datapack. Only these two need code, because vanilla has no
- * "tapered log column" or "fill the chunk ceiling" feature.
+ * <p>The Wasteland is the bottom of the Overworld now, so the feature
+ * cannot use the world heightmap: that points at the Overworld surface
+ * some two hundred blocks above. It walks down from under the bedrock
+ * floor until it finds the first solid block of the deep terrain, and
+ * grows the spike up from there.
  *
- * <p>Both only ever write inside the chunk being generated. A feature
- * that reaches into a neighbour would be silently dropped by the chunk
- * region, and the result would be a roof with random holes.
+ * <p>Everything is written inside the chunk being generated. A feature
+ * that reached into a neighbour would be silently dropped by the chunk
+ * region.
  */
 public final class WastelandFeatures {
 
     public static final Feature<DefaultFeatureConfig> SPIKES =
             new Spikes();
-
-    public static final Feature<DefaultFeatureConfig> ROOF =
-            new Roof();
 
     private WastelandFeatures() {
     }
@@ -46,21 +42,11 @@ public final class WastelandFeatures {
                 Identifier.of("gravis", "wasteland_spikes"),
                 SPIKES
         );
-
-        Registry.register(
-                Registries.FEATURE,
-                Identifier.of("gravis", "wasteland_roof"),
-                ROOF
-        );
     }
 
     /**
      * A cluster of tall, medium and short pale-oak spikes growing out of
      * the mud.
-     *
-     * <p>Placed at underground decoration, which runs after the surface
-     * and the ores but before the roof, so the generated heightmap still
-     * points at the ground rather than at the ceiling.
      */
     private static final class Spikes extends Feature<DefaultFeatureConfig> {
 
@@ -130,24 +116,20 @@ public final class WastelandFeatures {
                 int height,
                 double radius
         ) {
-            int surface = world.getTopY(
-                    Heightmap.Type.WORLD_SURFACE_WG,
-                    x,
-                    z
-            );
+            int surface = surface(world, x, z);
 
-            /*
-             * Keep a little air between the spikes and both world edges;
-             * a spike that pokes through the roof would be a free way out.
-             */
-            if (surface <= world.getBottomY() + 16
-                    || surface >= world.getTopYInclusive() - 8) {
+            if (surface <= world.getBottomY() + 16) {
                 return false;
             }
 
+            /*
+             * Keep a little air between the spike and the bedrock floor
+             * above: a spike that poked through it would be a free way
+             * out of the Wasteland.
+             */
             height = Math.min(
                     height,
-                    world.getTopYInclusive() - 8 - surface
+                    Wasteland.ROOF_Y - 8 - surface
             );
 
             if (height < 4) {
@@ -179,6 +161,32 @@ public final class WastelandFeatures {
             return true;
         }
 
+        /**
+         * The first air block above the deep terrain, found by walking
+         * down from the rock under the Overworld floor. Pale-oak trunks
+         * already standing in the column are skipped, so a satellite
+         * spike does not stack on the top of its neighbour.
+         */
+        private int surface(StructureWorldAccess world, int x, int z) {
+            for (int y = Wasteland.ROOF_Y - 2; y > world.getBottomY(); y--) {
+                BlockState state = world.getBlockState(new BlockPos(x, y, z));
+
+                if (state.isAir()) {
+                    continue;
+                }
+
+                if (state.isOf(Blocks.PALE_OAK_LOG)
+                        || state.isOf(Blocks.STRIPPED_PALE_OAK_LOG)
+                        || state.isOf(Blocks.PALE_OAK_LEAVES)) {
+                    continue;
+                }
+
+                return y + 1;
+            }
+
+            return world.getBottomY() + 1;
+        }
+
         private void put(
                 StructureWorldAccess world,
                 Random random,
@@ -201,62 +209,6 @@ public final class WastelandFeatures {
                     : Blocks.PALE_OAK_LOG.getDefaultState();
 
             world.setBlockState(pos, state, Block.NOTIFY_ALL);
-        }
-    }
-
-    /**
-     * The bedrock ceiling at the top of the world, one chunk at a time.
-     *
-     * <p>Sits directly under the Overworld floor: the wasteland ends at
-     * y=-1 and the Overworld's own bedrock sits at y=-64, which is what
-     * makes "fall through the Overworld void" land here. Nothing may
-     * punch a hole in it; the way out is the owner's staircase or a
-     * nether portal, not a gap in the roof.
-     */
-    private static final class Roof extends Feature<DefaultFeatureConfig> {
-
-        private Roof() {
-            super(DefaultFeatureConfig.CODEC);
-        }
-
-        @Override
-        public boolean generate(FeatureContext<DefaultFeatureConfig> context) {
-            StructureWorldAccess world = context.getWorld();
-            Random random = context.getRandom();
-            BlockPos origin = context.getOrigin();
-
-            int top = world.getTopYInclusive();
-            int startX = origin.getX() & ~15;
-            int startZ = origin.getZ() & ~15;
-
-            BlockState bedrock = Blocks.BEDROCK.getDefaultState();
-
-            for (int x = startX; x < startX + 16; x++) {
-                for (int z = startZ; z < startZ + 16; z++) {
-                    BlockPos pos = new BlockPos(x, top, z);
-
-                    world.setBlockState(pos, bedrock, Block.NOTIFY_ALL);
-
-                    /*
-                     * A ragged underside: every other column gets a
-                     * second bedrock block so the roof does not look
-                     * like a flat floor when seen from below.
-                     */
-                    if (random.nextBoolean()) {
-                        BlockPos under = pos.down();
-
-                        if (world.isAir(under)) {
-                            world.setBlockState(
-                                    under,
-                                    bedrock,
-                                    Block.NOTIFY_ALL
-                            );
-                        }
-                    }
-                }
-            }
-
-            return true;
         }
     }
 }

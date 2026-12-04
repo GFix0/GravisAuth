@@ -128,22 +128,21 @@ use `/team` for player teams instead.
 
 ## The Wasteland
 
-A private dimension stacked directly under the Overworld, owned by one
-player. It is a built-in datapack plus a small controller; there is no
-portal and no command needed to get in.
+The bottom of the Overworld itself, owned by one player. There is no second
+dimension, no portal and no command needed to get in: the Overworld simply
+generates deeper, and everything under its bedrock is the Wasteland.
 
-**Geometry.** The Overworld's own bedrock is at `y=-64`. The Wasteland
-ends at `y=-1` with a bedrock roof, `-1..-150` is air, and the terrain
-(mud on top, deepslate below) starts around `y=-150` and runs down to its
-own floor. The two worlds share x/z, so falling out of the Overworld drops
-you into the same column.
+**Geometry.** The Overworld is generated from `y=-320` to `y=384` instead of
+`-64..320`. Above `y=-64` the terrain is vanilla, byte for byte: the same
+seed, structures and surface. The bedrock floor at `-64..-59` is unchanged.
+Below it is an empty band down to about `y=-150`, then the Wasteland itself:
+mud on the surface, deepslate below, down to the true bottom at `-320`. The
+same x/z, so falling through a hole in the Overworld floor is a plain fall
+into the same world — no teleport, no loading screen, no dimension change.
 
-**Getting in and out.** Any player who falls below `y=-66` in the
-Overworld is moved to the Wasteland at the same x/z, keeping their fall.
-The way out is something the owner built — a staircase that reaches the
-roof (`y >= -1` sends you to the Overworld surface at the same x/z) or a
-nether portal, which leads to the Nether and then home. The owner can
-also use `/wasteland out`.
+**Getting in and out.** Players break the floor themselves (headless
+pistons, boats) and fall. The way out is something the owner built. The
+owner can also use `/wasteland out`.
 
 **Who is the owner.** The LuckPerms node `gravis.wasteland.owner`. When
 LuckPerms is present the node is the only source of truth, so op level 4
@@ -155,9 +154,10 @@ gets "The Wasteland is not yours to shape." The node
 `gravis.wasteland.build` grants building without ownership.
 
 **The owner inside.** Strength I, Saturation and +5 hearts (a persistent
-`max_health` modifier), applied on entry and removed on exit. The owner's
-spawn is the Wasteland: the first join of the season drops them there,
-`/wasteland spawn` moves the point, and death respawns there.
+`max_health` modifier), applied whenever the owner is under the floor and
+removed on the way out. The owner's spawn is the Wasteland: the first join
+of the season drops them there, `/wasteland spawn` moves the point, and
+death respawns there.
 
 **The Totem of Wasteland.** `gravis:totem_of_wasteland`, an epic item
 with `gravis:curse_of_wasteland` on it. It saves the carrier like a
@@ -172,18 +172,15 @@ the tooltip paints it red like the vanilla curses. Anyone except the
 owner who carries the totem anywhere in their inventory gets Darkness
 and Wither.
 
-**The client.** Non-owners do not see their XYZ in F3 while in the
-Wasteland, and the dimension-change loading screen is dropped on its
-first tick on the way in, so the fall reads as one movement. The screen
-is not just cosmetic: it holds input until the chunk section under the
-player has been built, which on a fresh column can take long enough to
-read as a freeze.
+**The client.** Non-owners do not see their XYZ in F3 while under the
+floor. There is no loading screen to hide: the fall never leaves the
+world.
 
 **Commands.**
 
 | Command | Who | Effect |
 | --- | --- | --- |
-| `/wasteland` | anyone | status: dimension, spawn, owner flag |
+| `/wasteland` | anyone | status: floor depth, spawn, owner flag |
 | `/wasteland enter` | owner | teleport to the Wasteland spawn |
 | `/wasteland out` | owner | teleport to the Overworld surface |
 | `/wasteland spawn` | owner | set the spawn to where you stand |
@@ -194,21 +191,38 @@ the totem-granted flag, the pending-totem set, the first-join set and the
 totem cooldowns. It is wiped with the world, which is what makes a season
 reset a clean slate.
 
-**Worldgen.** Everything except the pale-oak spikes and the bedrock roof
-is plain JSON in `data/gravis/`: dimension type (black sky, fixed time,
-no skylight, `-320..0`), noise settings (surface at `-150`, bedrock at
-the bottom), an empty-spawner biome, a narrow `canyon` carver and the
-ore placed features. The two code features are registered in
-`WastelandFeatures`; both only write inside the generating chunk.
+**Worldgen.** The Wasteland is a datapack override of the vanilla
+Overworld plus four small mixins:
 
-**Config.** `wastelandEnabled` turns the controller off without removing
-the dimension; `wastelandOwnerPermission` and `wastelandBuildPermission`
-are the LuckPerms nodes; `wastelandOwnerSpawn` controls the first-join
-and death teleport.
+- `data/minecraft/dimension_type/overworld.json` — `min_y=-320`,
+  `height=704`, `logical_height=704`; black sky colour.
+- `data/minecraft/worldgen/noise_settings/overworld.json` — the vanilla
+  settings with `noise.min_y/height` widened, the vanilla `final_density`
+  wrapped in a `range_choice` (vanilla above `-64`, air in the band, the
+  Wasteland density below), and the vanilla surface rules kept verbatim
+  behind a biome-gated mud rule and an absolute bedrock floor at `-64`.
+- `MultiNoiseBiomeSourceMixin` hands out `gravis:wasteland` for blocks
+  below the floor. `BiomeSourceMixin` adds that biome to the Overworld's
+  declared set, without which the chunk generator drops every ore and
+  spike. `AquiferSamplerMixin` keeps the band air instead of letting the
+  deep lava aquifer fill it.
+- `WastelandFeatures` registers the pale-oak spikes, the one feature JSON
+  cannot express.
+
+The biome is an empty-spawner, no-precipitation biome with black fog; it
+carves narrow canyons and places the ore features (25% fewer Overworld
+ores, 25% more ancient debris than the Nether).
+
+**Config.** `wastelandEnabled` turns the controller off (spawn, buffs,
+build lock, totem); the worldgen itself is baked into the world and stays.
+`wastelandOwnerPermission` and `wastelandBuildPermission` are the
+LuckPerms nodes; `wastelandOwnerSpawn` controls the first-join and death
+teleport.
 
 **Self-test.** `GRAVIS_WASTELAND_SELFTEST=1` makes the server check the
-dimension, the item and curse registries, the totem stack, the roof, the
-air gap and the surface band on startup, and log one line per check.
+Overworld height, the item and curse registries, the totem stack, the
+bedrock floor, the air band, the surface band and the biome on startup,
+and log one line per check.
 
 ## Hidden players in tab completion
 

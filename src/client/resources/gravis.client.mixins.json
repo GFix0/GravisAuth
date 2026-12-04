@@ -10,9 +10,7 @@
     "MinecraftClientMixin",
     "ClientCommandSourceMixin",
     "PlayerPositionDebugHudEntryMixin",
-    "PlayerSectionPositionDebugHudEntryMixin",
-    "ClientPlayNetworkHandlerMixin",
-    "LevelLoadingScreenMixin"
+    "PlayerSectionPositionDebugHudEntryMixin"
   ],
   "injectors": {
     "defaultRequire": 1
