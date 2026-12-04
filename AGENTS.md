@@ -246,11 +246,22 @@ share behaviour:
 
 ## Current state (2026-12-04)
 
-- 1.3.0 implemented and self-tested on dev; local `master` contains
-  `dc7e60e` … `e6001e2`.
-- Pending: the Prism client check, then the prod deploy with the season
-  wipe. The dev server is currently `online-mode=false` for a two-account
-  test.
+- **1.4.1** shipped to prod and published on the site (`latest.txt` 1.4.1,
+  `mods` 1.4.1). Season 2 world is live with player inventories, echests,
+  stats, advancements and positions carried over.
+- 1.4.x added: `/strike info` + sky beam + charge sound, Wasteland caches
+  with the Ascender, in-game `/report` into site tickets, client/server
+  split (client has no server code and no worldgen; data lives in the
+  nested server-only `gravis-wasteland-data` mod), `deploy/` ops files.
+- Site 1.4.1: `/leaderboards` and `/player/<name>` read `world/stats` via
+  a 10-minute `admin` cron that mirrors them into `storage/` because
+  Apache is confined to `/var/www`.
+- Pending root steps: `INSERT` on `tickets` + `ticket_messages` for
+  `gravisauth` (`/report`), and installing `deploy/` (backup script,
+  weekly cron, `TimeoutStopSec` drop-in).
+- The dev server is stopped; `gradlew runServer` is the local check, and
+  its config has `enabled=false`, so the DB/auth half is off there while
+  commands and the Wasteland still work.
 
 ## References
 
