@@ -50,6 +50,7 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.Heightmap;
 import net.minecraft.world.World;
+import net.minecraft.world.WorldProperties;
 
 import java.io.IOException;
 import java.io.Reader;
@@ -490,7 +491,39 @@ public final class Wasteland {
 
         if (isOwner(player)) {
             applyBuffs(player);
+            anchorSpawn(player, x, y, z);
         }
+    }
+
+    /**
+     * Points the owner's vanilla respawn at the wasteland spawn.
+     *
+     * <p>Without this the death screen respawns them at the Overworld
+     * world spawn for a tick before the deferred teleport moves them,
+     * which shows the loading screen and a flash of the wrong world.
+     * The forced flag is what lets a plain air block be a spawn point,
+     * the same way {@code /spawnpoint} does.
+     */
+    private static void anchorSpawn(
+            ServerPlayerEntity player,
+            double x,
+            double y,
+            double z
+    ) {
+        BlockPos pos = BlockPos.ofFloored(x, y, z);
+
+        player.setSpawnPoint(
+                new ServerPlayerEntity.Respawn(
+                        WorldProperties.SpawnPoint.create(
+                                KEY,
+                                pos,
+                                player.getYaw(),
+                                0.0F
+                        ),
+                        true
+                ),
+                false
+        );
     }
 
     private static void onJoin(ServerPlayerEntity player) {
@@ -867,6 +900,8 @@ public final class Wasteland {
         spawnY = player.getY();
         spawnZ = player.getZ();
         save();
+
+        anchorSpawn(player, spawnX, spawnY, spawnZ);
 
         context.getSource().sendFeedback(
                 () -> Text.literal(String.format(
