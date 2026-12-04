@@ -156,9 +156,9 @@ else to become owner. Singleplayer always counts.
 Everyone else is put into adventure mode while they are down there, so
 vanilla itself refuses breaking and placing; their real game mode is
 restored as soon as they come back above the floor. The mod hooks stay as
-a second layer and still answer direct attempts with
-"The Wasteland is not yours to shape." There is no build node and no op
-bypass on dev.
+a second layer for special components (`can_break`, `can_place_on`,
+buckets, flint and steel) and are silent. There is no build node and no
+op bypass on dev.
 
 **The owner inside.** Strength I, Saturation and +5 hearts (a persistent
 `max_health` modifier), applied whenever the owner is under the floor and

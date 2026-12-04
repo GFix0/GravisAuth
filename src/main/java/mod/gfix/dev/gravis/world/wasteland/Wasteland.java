@@ -41,7 +41,6 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.Text;
 import net.minecraft.util.ActionResult;
-import net.minecraft.util.Formatting;
 import net.minecraft.util.Hand;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.WorldSavePath;
@@ -140,9 +139,6 @@ public final class Wasteland {
      * rebuilt when the totem is handed back after a death.
      */
     private static final java.util.Map<String, Long> TOTEM_COOLDOWN =
-            new ConcurrentHashMap<>();
-
-    private static final java.util.Map<java.util.UUID, Long> NOTICE =
             new ConcurrentHashMap<>();
 
     /**
@@ -781,7 +777,6 @@ public final class Wasteland {
             return true;
         }
 
-        notice(serverPlayer);
         return false;
     }
 
@@ -800,7 +795,6 @@ public final class Wasteland {
 
         if (!mayBuild(serverPlayer)
                 && placesBlocks(player.getStackInHand(hand))) {
-            notice(serverPlayer);
             return ActionResult.FAIL;
         }
 
@@ -820,7 +814,6 @@ public final class Wasteland {
                 && player instanceof ServerPlayerEntity serverPlayer
                 && !mayBuild(serverPlayer)
                 && placesBlocks(stack)) {
-            notice(serverPlayer);
             return ActionResult.FAIL;
         }
 
@@ -832,23 +825,6 @@ public final class Wasteland {
                 || stack.getItem() instanceof BucketItem
                 || stack.isOf(Items.FLINT_AND_STEEL)
                 || stack.isOf(Items.BONE_MEAL);
-    }
-
-    private static void notice(ServerPlayerEntity player) {
-        long now = System.currentTimeMillis();
-        Long last = NOTICE.get(player.getUuid());
-
-        if (last != null && now - last < 2000L) {
-            return;
-        }
-
-        NOTICE.put(player.getUuid(), now);
-
-        player.sendMessage(
-                Text.literal("The Wasteland is not yours to shape.")
-                        .formatted(Formatting.RED),
-                true
-        );
     }
 
     /* ---------------------------------------------------------------- */
