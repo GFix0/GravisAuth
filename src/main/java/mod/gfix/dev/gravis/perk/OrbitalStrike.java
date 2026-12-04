@@ -14,8 +14,10 @@ import net.minecraft.command.permission.PermissionLevel;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.NbtComponent;
 import net.minecraft.component.type.UseCooldownComponent;
+import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.TntEntity;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.nbt.NbtCompound;
@@ -57,10 +59,15 @@ import java.util.Optional;
  * flavours, copied from the orbitalstrike mod polkso saw in a video:
  * <ul>
  *   <li>{@code nuke} - eight concentric rings that all go off on the same
- *       tick, five blocks above the ground;</li>
- *   <li>{@code stab} - two charges per layer from the top of the world to
- *       the bottom, fuse zero, so the whole column detonates at once.</li>
+ *       tick, dropped from fifty blocks up;</li>
+ *   <li>{@code stab} - two charges per layer, from ten blocks above the
+ *       aim down 280 blocks, fuse zero, so the column detonates at once
+ *       and the drill stops at obsidian or bedrock.</li>
  * </ul>
+ *
+ * <p>Both shots come down from above and need the corridor clear: a roof
+ * within 50 blocks of the aim (10 for a stab) takes the hit, and the
+ * charges explode there instead of appearing under it.
  *
  * <p>The original mod hardcoded two account names and spawned hundreds of
  * TNT entities per click, which is a freeze on a two-core server. The
@@ -540,7 +547,24 @@ public final class OrbitalStrike {
          * cleared, client told).
          */
         markUsed(stack);
+
+        Item item = stack.getItem();
         stack.damage(9999, player, hand);
+
+        /*
+         * Creative skips durability entirely (ItemStack#calculateDamage
+         * returns 0), so finish the break by hand and send the same break
+         * status the survival path sends.
+         */
+        if (!stack.isEmpty()) {
+            stack.setCount(0);
+            player.sendEquipmentBreakStatus(
+                    item,
+                    hand == Hand.MAIN_HAND
+                            ? EquipmentSlot.MAINHAND
+                            : EquipmentSlot.OFFHAND
+            );
+        }
 
         world.playSound(
                 null,
@@ -616,6 +640,49 @@ public final class OrbitalStrike {
     /** Radius step between rings: 10, 20, 30... */
     private static final int NUKE_RING_STEP = 10;
 
+    /** Clearance the stab's charges need above the aimed block. */
+    private static final int STAB_HEIGHT = 10;
+
+    /** How far the stab column drills down from where it starts. */
+    private static final int STAB_DEPTH = 280;
+
+    /**
+     * Blast resistance from which a block stops the drill. Obsidian,
+     * bedrock, ancient debris, anvils and the like are 1200 or far above;
+     * every natural block is well under 100.
+     */
+    private static final float BLAST_STOP = 100.0F;
+
+    /**
+     * The highest solid block between the aimed block and the height the
+     * charges would appear at, or -1 when the corridor is clear. The shot
+     * comes straight down from above, so this is the surface it actually
+     * hits. Grass, flowers, snow layers and water do not count: the
+     * charges pass them.
+     */
+    private static int impactY(
+            ServerWorld world,
+            BlockPos target,
+            int corridorTop
+    ) {
+        BlockPos.Mutable pos = new BlockPos.Mutable();
+
+        for (int y = corridorTop; y > target.getY(); y--) {
+            pos.set(target.getX(), y, target.getZ());
+
+            if (world.getBlockState(pos).isSolidBlock(world, pos)) {
+                return y;
+            }
+        }
+
+        return -1;
+    }
+
+    private static boolean stopsDrill(ServerWorld world, BlockPos pos) {
+        return world.getBlockState(pos).getBlock().getBlastResistance()
+                >= BLAST_STOP;
+    }
+
     private static int ringCount(int ring, int radius) {
         if (ring == 0) {
             return 40;
@@ -640,16 +707,26 @@ public final class OrbitalStrike {
      * Eight concentric rings, all with the same fuse, so the whole pattern
      * detonates on one tick. Geometry and counts are the original mod's,
      * including the ten-block radius step and the 1.35 spread.
+     *
+     * <p>The pattern cannot simply appear at the target: it comes down
+     * from {@code target + 50} and needs that corridor clear. If a roof
+     * is in the way, the pattern forms on top of it and explodes there,
+     * like an orbital shot hitting the first thing above the aim.
      */
     private static int nuke(ServerWorld world, BlockPos target) {
         int cap = Math.max(1, Gravis.CONFIG.strikeMaxTnt);
         int rings = Math.max(1, Gravis.CONFIG.strikeNukeRings);
 
-        double x = target.getX() + 0.5;
-        double y = Math.min(
+        int corridorTop = Math.min(
                 target.getY() + NUKE_HEIGHT,
                 world.getTopYInclusive()
         );
+        int impact = impactY(world, target, corridorTop);
+
+        double x = target.getX() + 0.5;
+        double y = impact >= 0
+                ? Math.min(impact + 1, world.getTopYInclusive())
+                : corridorTop;
         double z = target.getZ() + 0.5;
 
         int spawned = spawnCharge(world, x, y, z, 0.0, NUKE_FALL, 0.0);
@@ -678,20 +755,43 @@ public final class OrbitalStrike {
     }
 
     /**
-     * Two charges per layer from the top of the world to the bottom, fuse
-     * zero, so the whole column goes off at once and drills a shaft. In
-     * this Overworld that is 960 layers; {@code strikeStabMaxCharges} is
-     * the emergency brake if that proves too heavy for the host.
+     * Two charges per layer, fuse zero, from ten blocks above the aimed
+     * block down 280 blocks, so the column goes off at once and drills a
+     * shaft where the player is looking. The top is pulled down to the
+     * first solid block above the aim, so a roof takes the hit instead of
+     * the charges appearing under it, and the drill stops at obsidian,
+     * bedrock and anything else blast-proof: it cannot cut a bunker open
+     * from above. {@code strikeStabMaxCharges} stays as the brake for a
+     * weak host.
      */
     private static int stab(ServerWorld world, BlockPos target) {
         int perLayer = Math.max(1, Gravis.CONFIG.strikeStabCharges);
         int cap = Math.max(1, Gravis.CONFIG.strikeStabMaxCharges);
-        int top = world.getTopYInclusive();
-        int bottom = world.getBottomY();
+
+        int corridorTop = Math.min(
+                target.getY() + STAB_HEIGHT,
+                world.getTopYInclusive()
+        );
+        int impact = impactY(world, target, corridorTop);
+
+        int top = impact >= 0
+                ? Math.min(impact + 1, world.getTopYInclusive())
+                : corridorTop;
+        int bottom = Math.max(
+                world.getBottomY(),
+                top - STAB_DEPTH + 1
+        );
 
         int spawned = 0;
+        BlockPos.Mutable pos = new BlockPos.Mutable();
 
         for (int y = top; y >= bottom && spawned < cap; y--) {
+            pos.set(target.getX(), y, target.getZ());
+
+            if (stopsDrill(world, pos)) {
+                break;
+            }
+
             for (int i = 0; i < perLayer && spawned < cap; i++) {
                 TntEntity tnt = new TntEntity(
                         world,

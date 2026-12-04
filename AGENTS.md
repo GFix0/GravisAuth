@@ -123,10 +123,16 @@ the eye, which used to stop on grass or water at the shooter's feet).
   charge gets fuse 75, so the whole pattern explodes on the same tick.
   Counts per ring: 40, 28, 32, 32, 32, 42, 42, then
   `min(48, round(2r - 1.5 * ring))` — 297 charges for eight rings.
-- **Stab**: two charges on every y from `getTopYInclusive()` down to
-  `getBottomY()`, fuse 0, no velocity. In this world the column is 960
-  layers, i.e. 1920 simultaneous explosions; `strikeStabMaxCharges` is the
-  brake if the host cannot take it.
+- **Stab**: two charges per y, from `target + 10` down 280 blocks, fuse 0,
+  no velocity. The column stops at the first block with blast resistance
+  `>= 100` (obsidian, bedrock, anvils), so a bunker is not cut open.
+- **Line of sight**: `impactY` scans the corridor down from the spawn
+  height and returns the highest solid block. If one exists, the whole
+  pattern forms at `impact + 1` and explodes there — a roof takes the hit
+  instead of the charges appearing beneath it. Corridor heights: 50 for a
+  nuke, 10 for a stab. Grass, flowers, snow layers and water do not block
+  (`BlockState#isSolidBlock`). Do not extend the corridor to the world top:
+  the Overworld floor at `-64` would swallow every Wasteland strike.
 - Rods keep the normal 64 max durability but spawn with 63 damage (one
   point left) and break via `ItemStack#damage`; `strike_used` is set first
   and a rod carrying it never fires (creative keeps it alive). No glint and

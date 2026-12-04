@@ -137,9 +137,15 @@ so a random player cannot burn the quota.
 Right-click at a block up to 256 blocks away and the charges fall on the
 column under the crosshair. **Nuke** is eight concentric rings (radius 10
 to 80) spawned 50 blocks up, all on the same fuse, so the whole pattern
-detonates on one tick. **Stab** puts two charges on every layer from the
-top of the world to the bottom with fuse zero: the entire column goes off
-at once and drills a shaft.
+detonates on one tick. **Stab** puts two charges on every layer, from ten
+blocks above the aimed block down 280 blocks, fuse zero, so the column
+goes off at once and drills a shaft.
+
+Both shots come straight down and need the corridor clear: if a roof sits
+above the aim (within 50 blocks for a nuke, 10 for a stab), the pattern
+forms on top of it and explodes there instead of appearing underneath.
+The stab also stops at blast-proof blocks — obsidian and bedrock — so it
+cannot cut open a bunker from above.
 
 A rod keeps the fishing rod's normal 64 max durability but starts at 63
 damage — one point left, bar almost empty — and breaks on the strike with
