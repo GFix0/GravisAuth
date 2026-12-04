@@ -336,12 +336,15 @@ public final class OrbitalStrike {
         );
 
         /*
-         * One point of durability. The strike breaks the rod through the
-         * vanilla damage path, so the client hears the item-break sound
-         * instead of the rod silently vanishing.
+         * One point of durability left out of the rod's normal 64: the
+         * bar shows the rod is nearly spent, and the strike finishes it
+         * through the vanilla damage path, so the client hears the
+         * item-break sound instead of the rod silently vanishing.
          */
-        stack.set(DataComponentTypes.MAX_DAMAGE, 1);
-        stack.set(DataComponentTypes.DAMAGE, 0);
+        stack.set(
+                DataComponentTypes.DAMAGE,
+                Math.max(0, stack.getMaxDamage() - 1)
+        );
 
         NbtCompound data = new NbtCompound();
         data.putString(TYPE_KEY, type);
@@ -361,12 +364,6 @@ public final class OrbitalStrike {
                         Optional.of(STRIKE_GROUP)
                 )
         );
-
-        /*
-         * Glint is cosmetic and free; it also makes the rod impossible to
-         * confuse with a plain fishing rod in a hotbar full of clutter.
-         */
-        stack.set(DataComponentTypes.ENCHANTMENT_GLINT_OVERRIDE, true);
 
         return stack;
     }

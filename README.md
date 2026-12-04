@@ -141,9 +141,11 @@ detonates on one tick. **Stab** puts two charges on every layer from the
 top of the world to the bottom with fuse zero: the entire column goes off
 at once and drills a shaft.
 
-A rod has one point of durability and breaks on the strike (vanilla break
-sound); a `strike_used` tag is set before that, so a rod that survives
-(say, in creative) cannot fire twice. A player may receive 36 Nuke and 36
+A rod keeps the fishing rod's normal 64 max durability but starts at 63
+damage — one point left, bar almost empty — and breaks on the strike with
+the vanilla sound. `strike_used` is set before that, so a rod that somehow
+survives (say, in creative) cannot fire twice. The rods are not enchanted
+and carry no glint. A player may receive 36 Nuke and 36
 Stab rods per rolling 5 days, stored in `gravis-strike.json`; the
 10-second cooldown is the vanilla item-cooldown group, so it shows the
 same overlay as an ender pearl and is shared by both flavours.

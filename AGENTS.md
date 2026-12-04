@@ -127,9 +127,10 @@ the eye, which used to stop on grass or water at the shooter's feet).
   `getBottomY()`, fuse 0, no velocity. In this world the column is 960
   layers, i.e. 1920 simultaneous explosions; `strikeStabMaxCharges` is the
   brake if the host cannot take it.
-- Rods have `MAX_DAMAGE` 1 and break via `ItemStack#damage`; `strike_used`
-  is set first and a rod carrying it never fires (creative keeps it alive).
-  Do not go back to `decrement`.
+- Rods keep the normal 64 max durability but spawn with 63 damage (one
+  point left) and break via `ItemStack#damage`; `strike_used` is set first
+  and a rod carrying it never fires (creative keeps it alive). No glint and
+  no enchantment look. Do not go back to `decrement`.
 - 10-second cooldown through `UseCooldownComponent` group `gravis:strike`
   and `ItemCooldownManager` (the ender-pearl overlay). Do not reintroduce a
   `LAST_USE` timestamp map.
