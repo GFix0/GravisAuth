@@ -172,8 +172,11 @@ the owner who carries the totem anywhere in their inventory gets Darkness
 and Wither.
 
 **The client.** Non-owners do not see their XYZ in F3 while in the
-Wasteland, and the dimension-change loading screen is not painted on the
-way in or out, so the fall reads as one movement.
+Wasteland, and the dimension-change loading screen is dropped on its
+first tick on the way in, so the fall reads as one movement. The screen
+is not just cosmetic: it holds input until the chunk section under the
+player has been built, which on a fresh column can take long enough to
+read as a freeze.
 
 **Commands.**
 

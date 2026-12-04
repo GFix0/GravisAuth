@@ -329,12 +329,22 @@ public final class Wasteland {
          * loops below run over a copy.
          */
         List<ServerPlayerEntity> players = new ArrayList<>(world.getPlayers());
+        MinecraftServer server = world.getServer();
 
+        /*
+         * The teleports are queued instead of run here: this is
+         * END_WORLD_TICK, i.e. the server is in the middle of iterating
+         * its worlds, and moving a player between two of them re-enters
+         * the chunk-loading manager for a world that is not ticking.
+         * That produced a NullPointerException in
+         * ChunkLevelManager.handleChunkLeave. The queue drains at the
+         * end of the same tick, after the world loop.
+         */
         if (world.getRegistryKey().equals(World.OVERWORLD)) {
             for (ServerPlayerEntity player : players) {
                 if (!player.isSpectator()
                         && player.getY() < VOID_TRIGGER_Y) {
-                    enterFromVoid(player);
+                    server.execute(() -> enterFromVoid(player));
                 } else {
                     removeBuffs(player);
                 }
@@ -353,12 +363,12 @@ public final class Wasteland {
 
         for (ServerPlayerEntity player : players) {
             if (player.getY() >= TOP_Y) {
-                exitToOverworld(player);
+                server.execute(() -> exitToOverworld(player));
                 continue;
             }
 
             if (player.getY() < world.getBottomY() + 2) {
-                teleportToSpawn(player);
+                server.execute(() -> teleportToSpawn(player));
                 continue;
             }
 
@@ -371,6 +381,14 @@ public final class Wasteland {
     }
 
     private static void enterFromVoid(ServerPlayerEntity player) {
+        if (player.isRemoved()
+                || !player.getEntityWorld().getRegistryKey()
+                .equals(World.OVERWORLD)
+                || player.getY() >= VOID_TRIGGER_Y
+                || player.isSpectator()) {
+            return;
+        }
+
         ServerWorld wasteland = wasteland(
                 player.getEntityWorld().getServer()
         );
@@ -416,6 +434,12 @@ public final class Wasteland {
     }
 
     private static void exitToOverworld(ServerPlayerEntity player) {
+        if (player.isRemoved()
+                || !player.getEntityWorld().getRegistryKey().equals(KEY)
+                || player.getY() < TOP_Y) {
+            return;
+        }
+
         ServerWorld overworld = player.getEntityWorld()
                 .getServer()
                 .getOverworld();
@@ -456,6 +480,10 @@ public final class Wasteland {
     }
 
     private static void teleportToSpawn(ServerPlayerEntity player) {
+        if (player.isRemoved()) {
+            return;
+        }
+
         ServerWorld wasteland = wasteland(
                 player.getEntityWorld().getServer()
         );
