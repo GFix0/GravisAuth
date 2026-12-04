@@ -442,8 +442,7 @@ public final class Wasteland {
              * another dimension; the depth check only means something in
              * the Overworld. A forced adventure mode is undone here too.
              */
-            for (ServerPlayerEntity player
-                    : new ArrayList<>(world.getPlayers())) {
+            for (ServerPlayerEntity player : world.getPlayers()) {
                 restoreGameMode(player);
                 removeBuffs(player);
             }
@@ -451,8 +450,7 @@ public final class Wasteland {
             return;
         }
 
-        for (ServerPlayerEntity player
-                : new ArrayList<>(world.getPlayers())) {
+        for (ServerPlayerEntity player : world.getPlayers()) {
             enforceGameMode(player);
 
             if (!inWasteland(player)) {
