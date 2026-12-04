@@ -157,6 +157,11 @@ Stab rods per rolling 5 days, stored in `gravis-strike.json`; the
 10-second cooldown is the vanilla item-cooldown group, so it shows the
 same overlay as an ender pearl and is shared by both flavours.
 
+`/strike info` prints what is left of both budgets and, when a flavour is
+spent, how long until the oldest rod ages out of the window. A column of
+end-rod particles marks the fall from the sky for the nuke's three seconds,
+and a beacon charge plays under the thunder when a rod fires.
+
 ## The Wasteland
 
 The bottom of the Overworld itself, owned by one player. There is no second

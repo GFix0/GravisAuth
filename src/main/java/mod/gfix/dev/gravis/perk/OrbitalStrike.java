@@ -7,6 +7,7 @@ import mod.gfix.dev.gravis.Gravis;
 import mod.gfix.dev.gravis.compat.LuckPermsCompat;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.minecraft.command.permission.Permission;
@@ -21,6 +22,7 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.particle.ParticleTypes;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.command.CommandManager;
 import net.minecraft.server.command.ServerCommandSource;
@@ -47,6 +49,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -97,6 +100,7 @@ public final class OrbitalStrike {
 
     private static final String NUKE = "nuke";
     private static final String STAB = "stab";
+    private static final String INFO = "info";
 
     /**
      * One item-cooldown group for both rods, so switching from a Nuke to a
@@ -114,6 +118,18 @@ public final class OrbitalStrike {
      * the five-day window is a rolling one and survives a restart.
      */
     private static final Map<String, List<Long>> GRANTS = new HashMap<>();
+
+    /**
+     * Particle columns still drawing, one entry per shot in the air. Ticked
+     * from the server tick so the beam is sent only to players in range.
+     */
+    private static final List<Beam> BEAMS = new ArrayList<>();
+
+    /** How long the nuke's sky beam is drawn: the fuse is 75 ticks. */
+    private static final int NUKE_BEAM_TICKS = 75;
+
+    /** The stab has no fall, so its beam is only a flash at the impact. */
+    private static final int STAB_BEAM_TICKS = 12;
 
     private static Path file;
 
@@ -143,11 +159,15 @@ public final class OrbitalStrike {
                                                                         .player()
                                                         )
                                                         .executes(context -> give(context, STAB, true))))
+                                        .then(CommandManager.literal(INFO)
+                                                .executes(OrbitalStrike::info))
                         )
         );
 
         UseItemCallback.EVENT.register(OrbitalStrike::useItem);
         UseBlockCallback.EVENT.register(OrbitalStrike::useBlock);
+
+        ServerTickEvents.END_SERVER_TICK.register(OrbitalStrike::tick);
 
         ServerLifecycleEvents.SERVER_STARTED.register(OrbitalStrike::load);
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> save());
@@ -320,6 +340,92 @@ public final class OrbitalStrike {
 
     private static String capitalised(String type) {
         return NUKE.equals(type) ? "Nuke" : "Stab";
+    }
+
+    /**
+     * {@code /strike info}: what is left of this player's two budgets and
+     * when the next rod frees up. Read only; expired entries are pruned in
+     * memory the same way a grant would prune them, without rewriting the
+     * file.
+     */
+    private static int info(CommandContext<ServerCommandSource> context) {
+        ServerPlayerEntity player = context.getSource().getPlayer();
+
+        if (player == null) {
+            context.getSource().sendError(Text.literal("Run this in game."));
+            return 0;
+        }
+
+        if (!mayUse(player)) {
+            context.getSource().sendError(
+                    Text.literal("Strike rods are " + ownerName() + " only.")
+            );
+            return 0;
+        }
+
+        int days = Math.max(1, Gravis.CONFIG.strikeLimitDays);
+        long window = days * 24L * 60L * 60L * 1000L;
+        long now = System.currentTimeMillis();
+
+        context.getSource().sendFeedback(
+                () -> Text.literal("Nuke: " + quota(
+                        player,
+                        NUKE,
+                        Gravis.CONFIG.strikeNukeLimit,
+                        now,
+                        window,
+                        days
+                )),
+                false
+        );
+
+        context.getSource().sendFeedback(
+                () -> Text.literal("Stab: " + quota(
+                        player,
+                        STAB,
+                        Gravis.CONFIG.strikeStabLimit,
+                        now,
+                        window,
+                        days
+                )),
+                false
+        );
+
+        return 1;
+    }
+
+    private static String quota(
+            ServerPlayerEntity player,
+            String type,
+            int limit,
+            long now,
+            long window,
+            int days
+    ) {
+        if (limit <= 0) {
+            return "disabled";
+        }
+
+        List<Long> times = GRANTS.get(
+                player.getUuidAsString() + "|" + type
+        );
+
+        if (times == null) {
+            return limit + "/" + limit + " left in the last "
+                    + days + " days";
+        }
+
+        times.removeIf(time -> now - time >= window);
+
+        int left = limit - times.size();
+
+        if (left > 0) {
+            return left + "/" + limit + " left in the last "
+                    + days + " days";
+        }
+
+        return "0/" + limit + " left; next in "
+                + formatDuration(times.get(0) + window - now);
     }
 
     private static String formatDuration(long millis) {
@@ -584,6 +690,16 @@ public final class OrbitalStrike {
                 1.4F
         );
 
+        /* The cannon charging: a rising beacon tone under the thunder. */
+        world.playSound(
+                null,
+                target,
+                SoundEvents.BLOCK_BEACON_ACTIVATE,
+                SoundCategory.PLAYERS,
+                1.0F,
+                0.7F
+        );
+
         player.sendMessage(
                 Text.literal("Orbital " + type + ": " + spawned + " charges"),
                 true
@@ -628,6 +744,73 @@ public final class OrbitalStrike {
         return hit.getType() == HitResult.Type.BLOCK
                 ? hit.getBlockPos()
                 : null;
+    }
+
+    /**
+     * Ticks the sky beams. Each tick a handful of end-rod particles are
+     * scattered along the column; the server only sends them to players in
+     * range, so a beam on the far side of the map costs nothing.
+     */
+    private static void tick(MinecraftServer server) {
+        if (BEAMS.isEmpty()) {
+            return;
+        }
+
+        Iterator<Beam> iterator = BEAMS.iterator();
+
+        while (iterator.hasNext()) {
+            Beam beam = iterator.next();
+
+            if (beam.ticks-- <= 0) {
+                iterator.remove();
+                continue;
+            }
+
+            for (int i = 0; i < 6; i++) {
+                double y = beam.low
+                        + (beam.high - beam.low)
+                        * beam.world.getRandom().nextDouble();
+
+                beam.world.spawnParticles(
+                        ParticleTypes.END_ROD,
+                        beam.x,
+                        y,
+                        beam.z,
+                        1,
+                        0.08,
+                        0.0,
+                        0.08,
+                        0.0
+                );
+            }
+        }
+    }
+
+    /** One column of light, from the sky down to where the shot lands. */
+    private static final class Beam {
+
+        private final ServerWorld world;
+        private final double x;
+        private final double z;
+        private final double low;
+        private final double high;
+        private int ticks;
+
+        private Beam(
+                ServerWorld world,
+                double x,
+                double z,
+                double low,
+                double high,
+                int ticks
+        ) {
+            this.world = world;
+            this.x = x;
+            this.z = z;
+            this.low = Math.min(low, high);
+            this.high = Math.max(low, high);
+            this.ticks = ticks;
+        }
     }
 
     /* ---------------------------------------------------------------- */
@@ -738,6 +921,15 @@ public final class OrbitalStrike {
                 : corridorTop;
         double z = target.getZ() + 0.5;
 
+        BEAMS.add(new Beam(
+                world,
+                x,
+                z,
+                impact >= 0 ? impact : target.getY(),
+                y,
+                NUKE_BEAM_TICKS
+        ));
+
         int spawned = spawnCharge(world, x, y, z, 0.0, NUKE_FALL, 0.0);
 
         for (int ring = 0; ring < rings && spawned < cap; ring++) {
@@ -793,6 +985,15 @@ public final class OrbitalStrike {
 
         int spawned = 0;
         BlockPos.Mutable pos = new BlockPos.Mutable();
+
+        BEAMS.add(new Beam(
+                world,
+                target.getX() + 0.5,
+                target.getZ() + 0.5,
+                Math.max(world.getBottomY(), top - 10),
+                top,
+                STAB_BEAM_TICKS
+        ));
 
         for (int y = top; y >= bottom && spawned < cap; y--) {
             pos.set(target.getX(), y, target.getZ());

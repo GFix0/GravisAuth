@@ -142,6 +142,11 @@ the eye, which used to stop on grass or water at the shooter's feet).
   `LAST_USE` timestamp map.
 - 36 Nuke + 36 Stab rods per player per rolling 5 days, persisted in
   `gravis-strike.json`. Each rod is one use.
+- `/strike info` reports the remaining budget per flavour and the wait for
+  the next slot; it prunes expired entries in memory but never writes.
+- The shot draws a beam of `ParticleTypes.END_ROD` for its flight
+  (`BEAMS`, ticked from `END_SERVER_TICK`; nuke 75 ticks, stab 12) and
+  plays `BLOCK_BEACON_ACTIVATE` under the thunder.
 - **Only polkso**: `strikeOwnerName` is the hard check, same as the
   Wasteland owner; op level does not pass. `strikeOwnerPermission` is an
   optional second name through LuckPerms. Singleplayer counts. A rod held
