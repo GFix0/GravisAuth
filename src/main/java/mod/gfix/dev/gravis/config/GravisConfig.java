@@ -166,6 +166,19 @@ public class GravisConfig {
     public int strikeLimitDays = 5;
 
     /**
+     * In-game {@code /report <player> <reason>} files a normal support
+     * ticket on the website, authored by the reporter's account.
+     *
+     * <p>The database user in {@code config/gravis.json} needs
+     * {@code INSERT} on {@code tickets} and {@code ticket_messages}; see
+     * the setup section of the README for the exact grants.
+     */
+    public boolean reportEnabled = true;
+
+    /** Seconds between two reports filed by the same account. */
+    public int reportCooldownSeconds = 60;
+
+    /**
      * The Wasteland: the owner's private deep world under the Overworld.
      * Turning this off stops the spawn, the buffs, the build protection
      * and the totem; the terrain itself is part of the Overworld and is
@@ -193,6 +206,18 @@ public class GravisConfig {
      * season and after every death.
      */
     public boolean wastelandOwnerSpawn = true;
+
+    /** Loot caches on the deep surface, refreshed on a timer. */
+    public boolean wastelandCachesEnabled = true;
+
+    /** How many caches exist at once. */
+    public int wastelandCacheCount = 3;
+
+    /** Hours between cache refreshes. A week by default. */
+    public int wastelandCacheIntervalHours = 168;
+
+    /** Random search radius around 0,0 for cache sites, in blocks. */
+    public int wastelandCacheRadius = 1500;
 
     /**
      * Greet players on their very first join.

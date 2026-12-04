@@ -264,10 +264,45 @@ build lock, totem); the worldgen itself is baked into the world and stays.
 `wastelandOwnerPermission` is an optional extra LuckPerms grant;
 `wastelandOwnerSpawn` controls the first-join and death teleport.
 
+### Caches
+
+A few small ruins with a chest are dropped at random on the deep surface —
+three by default — and refreshed every 168 hours
+(`wastelandCachesEnabled`, `wastelandCacheCount`,
+`wastelandCacheIntervalHours`, `wastelandCacheRadius`). The previous set
+is cleared before the new one is placed, so old chests do not pile up.
+The loot is a fixed pool: diamonds, netherite scrap, golden and enchanted
+golden apples, experience bottles, emeralds, iron, ancient debris, and
+sometimes an **Ascender** — a firework-labelled item that grants
+levitation and slow falling, one way out of the deep that is not a
+300-block staircase. Positions and the timer live in
+`gravis-caches.json` in the world root. `/caches` prints the timer,
+`/caches refresh` forces a set (owner or console).
+
 **Self-test.** `GRAVIS_WASTELAND_SELFTEST=1` makes the server check the
 Overworld height, the item and curse registries, the totem stack, the
 bedrock floor, the air band, the surface band and the biome on startup,
 and log one line per check.
+
+## In-game reports
+
+`/report <player> <reason>` files a normal support ticket on the website,
+authored by the reporter's Gravis account, with the reporter's dimension
+and coordinates. Staff read it in the usual support inbox; the player gets
+a clickable `gfix.dev/support/<id>` link and follows the answer there. One
+report per account per `reportCooldownSeconds` (default 60), at least a
+few words of reason, and the ticket contents are never logged.
+
+This is the only place where the game writes into the site's tables, so
+the database user in `config/gravis.json` needs two extra grants:
+
+```sql
+GRANT INSERT ON gravis.tickets TO 'gravisauth'@'localhost';
+GRANT INSERT ON gravis.ticket_messages TO 'gravisauth'@'localhost';
+```
+
+`reportEnabled` turns the command off; without the grants it answers with
+a message pointing at the site instead of a stack trace.
 
 ## Hidden players in tab completion
 

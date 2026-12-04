@@ -147,6 +147,28 @@ the eye, which used to stop on grass or water at the shooter's feet).
 - The shot draws a beam of `ParticleTypes.END_ROD` for its flight
   (`BEAMS`, ticked from `END_SERVER_TICK`; nuke 75 ticks, stab 12) and
   plays `BLOCK_BEACON_ACTIVATE` under the thunder.
+
+## Wasteland caches
+
+`WastelandCaches` places `wastelandCacheCount` (3) small chest ruins at
+random on the deep surface, clears the previous set first, and stores
+positions + `nextRefresh` in `gravis-caches.json`. The interval is
+`wastelandCacheIntervalHours` (168), the search radius is
+`wastelandCacheRadius` (1500). `/caches` prints the timer, `/caches
+refresh` forces a set for the owner or the console. Loot includes the
+**Ascender** (`gravis_ascender` on a firework rocket): levitation 10 s +
+slow falling 30 s, consumed on use, no vanilla rocket behaviour because it
+has no Fireworks component. `Wasteland.terrainY` is the surface finder —
+do not use the heightmap.
+
+## In-game reports
+
+`/report <player> <reason>` inserts into `tickets` and
+`ticket_messages` as the reporter's account, with dimension and
+coordinates. Only the mod writes to the site's tables, so the database
+user needs `INSERT` on both (README setup). Ticket text is never logged;
+the log line carries the account and target only. One report per account
+per `reportCooldownSeconds` (60).
 - **Only polkso**: `strikeOwnerName` is the hard check, same as the
   Wasteland owner; op level does not pass. `strikeOwnerPermission` is an
   optional second name through LuckPerms. Singleplayer counts. A rod held

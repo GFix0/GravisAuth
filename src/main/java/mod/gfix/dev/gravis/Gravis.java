@@ -22,6 +22,7 @@ import mod.gfix.dev.gravis.moderation.ModerationCommands;
 import mod.gfix.dev.gravis.moderation.ModerationSelfTest;
 import mod.gfix.dev.gravis.network.GravisNetworking;
 import mod.gfix.dev.gravis.perk.OrbitalStrike;
+import mod.gfix.dev.gravis.support.Reports;
 import mod.gfix.dev.gravis.server.ServerLifecycle;
 import mod.gfix.dev.gravis.skin.SkinSync;
 import mod.gfix.dev.gravis.social.Parties;
@@ -31,6 +32,7 @@ import mod.gfix.dev.gravis.social.TeamGlow;
 import mod.gfix.dev.gravis.social.Teams;
 import mod.gfix.dev.gravis.world.EndGate;
 import mod.gfix.dev.gravis.world.wasteland.Wasteland;
+import mod.gfix.dev.gravis.world.wasteland.WastelandCaches;
 import mod.gfix.dev.gravis.world.wasteland.WastelandFeatures;
 import mod.gfix.dev.gravis.world.wasteland.WastelandSelfTest;
 import mod.gfix.dev.gravis.world.wasteland.WastelandTotem;
@@ -54,7 +56,7 @@ public class Gravis implements ModInitializer {
      * changes shape or meaning.
      *
      * <p>This is what the server refuses on. A client that predates the
-     * number — every build before 1.1.9 — speaks the same messages as
+     * number вЂ” every build before 1.1.9 вЂ” speaks the same messages as
      * protocol 1, so a missing number is read as 1 and those clients keep
      * joining. Raise it when an older client would misread the handshake,
      * not when a build merely ships a fix.
@@ -142,6 +144,7 @@ public class Gravis implements ModInitializer {
         Moderation.initialize();
         ModerationCommands.initialize();
         OrbitalStrike.initialize();
+        Reports.initialize();
         ServerLifecycle.initialize();
         ChatPrefix.initialize();
 
@@ -169,6 +172,7 @@ public class Gravis implements ModInitializer {
         WastelandFeatures.initialize();
         Wasteland.initialize();
         WastelandTotem.initialize();
+        WastelandCaches.initialize();
 
         if (System.getenv("GRAVIS_WASTELAND_SELFTEST") != null) {
             WastelandSelfTest.run();
