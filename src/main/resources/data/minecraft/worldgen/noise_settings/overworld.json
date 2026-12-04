@@ -12,8 +12,8 @@
   "disable_mob_generation": false,
   "legacy_random_source": false,
   "noise": {
-    "height": 704,
-    "min_y": -320,
+    "height": 960,
+    "min_y": -576,
     "size_horizontal": 1,
     "size_vertical": 2
   },
@@ -31,9 +31,9 @@
       "type": "minecraft:range_choice",
       "input": {
         "type": "minecraft:y_clamped_gradient",
-        "from_y": -320,
+        "from_y": -576,
         "to_y": 384,
-        "from_value": -320.0,
+        "from_value": -576.0,
         "to_value": 384.0
       },
       "min_inclusive": -64.0,
@@ -181,12 +181,12 @@
         "type": "minecraft:range_choice",
         "input": {
           "type": "minecraft:y_clamped_gradient",
-          "from_y": -320,
+          "from_y": -576,
           "to_y": 384,
-          "from_value": -320.0,
+          "from_value": -576.0,
           "to_value": 384.0
         },
-        "min_inclusive": -150.0,
+        "min_inclusive": -364.0,
         "max_exclusive": -64.0,
         "when_in_range": -1.0,
         "when_out_of_range": {
@@ -195,20 +195,33 @@
             "type": "minecraft:add",
             "argument1": {
               "type": "minecraft:y_clamped_gradient",
-              "from_y": -190,
-              "to_y": -110,
+              "from_y": -485,
+              "to_y": -315,
               "from_value": 3.0,
               "to_value": -3.0
             },
             "argument2": {
-              "type": "minecraft:mul",
+              "type": "minecraft:add",
               "argument1": {
-                "type": "minecraft:noise",
-                "noise": "gravis:wasteland_terrain",
-                "xz_scale": 1.0,
-                "y_scale": 1.0
+                "type": "minecraft:mul",
+                "argument1": {
+                  "type": "minecraft:noise",
+                  "noise": "gravis:wasteland_hills",
+                  "xz_scale": 1.0,
+                  "y_scale": 0.0
+                },
+                "argument2": 2.0
               },
-              "argument2": 2.0
+              "argument2": {
+                "type": "minecraft:mul",
+                "argument1": {
+                  "type": "minecraft:noise",
+                  "noise": "gravis:wasteland_terrain",
+                  "xz_scale": 1.0,
+                  "y_scale": 1.0
+                },
+                "argument2": 0.9
+              }
             }
           }
         }
@@ -524,7 +537,7 @@
                 "type": "minecraft:stone_depth",
                 "add_surface_depth": false,
                 "offset": 0,
-                "secondary_depth_range": 5,
+                "secondary_depth_range": 6,
                 "surface_type": "floor"
               },
               "then_run": {

@@ -26,7 +26,7 @@
       }
     },
     "lava_level": {
-      "absolute": -285
+      "absolute": -600
     },
     "probability": 0.02,
     "replaceable": "#gravis:wasteland_carver_replaceables",
@@ -59,12 +59,12 @@
     "y": {
       "type": "minecraft:uniform",
       "max_inclusive": {
-        "absolute": -160
+        "absolute": -360
       },
       "min_inclusive": {
-        "absolute": -300
+        "absolute": -455
       }
     },
-    "yScale": 4.0
+    "yScale": 3.0
   }
 }

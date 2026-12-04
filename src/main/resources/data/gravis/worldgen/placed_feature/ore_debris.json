@@ -13,10 +13,10 @@
       "height": {
         "type": "minecraft:trapezoid",
         "min_inclusive": {
-          "absolute": -300
+          "absolute": -570
         },
         "max_inclusive": {
-          "absolute": -276
+          "absolute": -545
         }
       }
     },

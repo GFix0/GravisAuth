@@ -11,16 +11,16 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Keeps the empty band under the Overworld floor empty.
+ * Keeps the Wasteland free of fluid.
  *
  * <p>Vanilla aquifers fill every air pocket below y=-54 with lava, and
- * the Wasteland's band is a very large air pocket below that line, so
- * without this hook the "fall through the bedrock" entrance drops a
- * player into an ocean of lava. The aquifer decides solid versus fluid
- * from the density; anything with a positive density is left alone, so
- * this only replaces the fluid the aquifer would otherwise place. The
- * Wasteland terrain below the band is untouched and keeps its own
- * caves and lava.
+ * the Wasteland is a very large air pocket below that line: without
+ * this hook the "fall through the bedrock" entrance drops a player into
+ * an ocean of lava. The Wasteland has no water or lava at all, so the
+ * aquifer is forced to air for every fluid block under the floor,
+ * including the deep caves and the carver floors. The aquifer decides
+ * solid versus fluid from the density; anything with a positive density
+ * is left alone, so the terrain itself is untouched.
  */
 @Mixin(AquiferSampler.Impl.class)
 public abstract class AquiferSamplerMixin {
@@ -31,13 +31,7 @@ public abstract class AquiferSamplerMixin {
             double density,
             CallbackInfoReturnable<BlockState> callback
     ) {
-        if (density > 0.0D) {
-            return;
-        }
-
-        int y = pos.blockY();
-
-        if (y >= Wasteland.ROOF_Y || y < Wasteland.GAP_MIN_Y) {
+        if (density > 0.0D || pos.blockY() >= Wasteland.ROOF_Y) {
             return;
         }
 

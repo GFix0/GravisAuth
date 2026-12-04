@@ -35,10 +35,10 @@ public final class WastelandSelfTest {
             check("overworld loaded", world != null);
 
             if (world != null) {
-                check("overworld floor at y=-320",
-                        world.getBottomY() == -320);
-                check("overworld height 704",
-                        world.getHeight() == 704);
+                check("overworld floor at y=-576",
+                        world.getBottomY() == -576);
+                check("overworld height 960",
+                        world.getHeight() == 960);
             }
 
             check("totem item registered", Registries.ITEM.get(
@@ -77,17 +77,38 @@ public final class WastelandSelfTest {
                         y > Wasteland.SURFACE_MIN_Y
                                 && y < Wasteland.SURFACE_MAX_Y);
                 check("surface under the roof", y < Wasteland.ROOF_Y);
+                check("at least 300 blocks of air",
+                        y <= Wasteland.GAP_MIN_Y);
+
+                int low = Integer.MAX_VALUE;
+                int high = Integer.MIN_VALUE;
+
+                for (int dx = -64; dx <= 64; dx += 32) {
+                    for (int dz = -64; dz <= 64; dz += 32) {
+                        int sample = (int) Wasteland.terrainY(world, dx, dz);
+
+                        low = Math.min(low, sample);
+                        high = Math.max(high, sample);
+                    }
+                }
+
+                Gravis.LOGGER.info(
+                        "selftest wasteland sample relief: {}..{} ({} blocks)",
+                        low,
+                        high,
+                        high - low
+                );
 
                 check("bedrock floor at y=-64", world.getBlockState(
                         new BlockPos(0, Wasteland.ROOF_Y, 0)
                 ).isOf(Blocks.BEDROCK));
 
-                check("gap is air from -70 to -140",
+                check("gap is air from -70 to -355",
                         world.getBlockState(new BlockPos(0, -70, 0)).isAir()
                                 && world.getBlockState(
-                                        new BlockPos(0, -100, 0)).isAir()
+                                        new BlockPos(0, -250, 0)).isAir()
                                 && world.getBlockState(
-                                        new BlockPos(0, -140, 0)).isAir());
+                                        new BlockPos(0, -355, 0)).isAir());
 
                 Identifier surfaceBiome = world.getBiome(
                         new BlockPos(0, (int) y - 1, 0)

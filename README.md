@@ -132,13 +132,14 @@ The bottom of the Overworld itself, owned by one player. There is no second
 dimension, no portal and no command needed to get in: the Overworld simply
 generates deeper, and everything under its bedrock is the Wasteland.
 
-**Geometry.** The Overworld is generated from `y=-320` to `y=384` instead of
+**Geometry.** The Overworld is generated from `y=-576` to `y=384` instead of
 `-64..320`. Above `y=-64` the terrain is vanilla, byte for byte: the same
 seed, structures and surface. The bedrock floor at `-64..-59` is unchanged.
-Below it is an empty band down to about `y=-150`, then the Wasteland itself:
-mud on the surface, deepslate below, down to the true bottom at `-320`. The
-same x/z, so falling through a hole in the Overworld floor is a plain fall
-into the same world — no teleport, no loading screen, no dimension change.
+Below it is a three-hundred-block empty shaft down to about `y=-365`, then
+the Wasteland itself: rolling mud hills over deepslate, down to the true
+bottom at `-576`. The same x/z, so falling through a hole in the Overworld
+floor is a plain fall into the same world — no teleport, no loading screen,
+no dimension change.
 
 **Getting in and out.** Players break the floor themselves (headless
 pistons, boats) and fall. The way out is something the owner built. The
@@ -194,24 +195,28 @@ reset a clean slate.
 **Worldgen.** The Wasteland is a datapack override of the vanilla
 Overworld plus four small mixins:
 
-- `data/minecraft/dimension_type/overworld.json` — `min_y=-320`,
-  `height=704`, `logical_height=704`; black sky colour.
+- `data/minecraft/dimension_type/overworld.json` — `min_y=-576`,
+  `height=960`, `logical_height=960`; black sky colour.
 - `data/minecraft/worldgen/noise_settings/overworld.json` — the vanilla
   settings with `noise.min_y/height` widened, the vanilla `final_density`
-  wrapped in a `range_choice` (vanilla above `-64`, air in the band, the
-  Wasteland density below), and the vanilla surface rules kept verbatim
-  behind a biome-gated mud rule and an absolute bedrock floor at `-64`.
+  wrapped in a `range_choice` (vanilla above `-64`, the 300-block air
+  shaft, the Wasteland density below), and the vanilla surface rules kept
+  verbatim behind a biome-gated mud rule and an absolute bedrock floor at
+  `-64`.
 - `MultiNoiseBiomeSourceMixin` hands out `gravis:wasteland` for blocks
   below the floor. `BiomeSourceMixin` adds that biome to the Overworld's
   declared set, without which the chunk generator drops every ore and
-  spike. `AquiferSamplerMixin` keeps the band air instead of letting the
-  deep lava aquifer fill it.
+  spike. `AquiferSamplerMixin` forces every fluid pocket under the floor
+  to air, so there is no lava or water anywhere in the Wasteland.
 - `WastelandFeatures` registers the pale-oak spikes, the one feature JSON
   cannot express.
 
-The biome is an empty-spawner, no-precipitation biome with black fog; it
-carves narrow canyons and places the ore features (25% fewer Overworld
-ores, 25% more ancient debris than the Nether).
+The terrain is a y-gradient plus a broad `wasteland_hills` noise and a
+finer `wasteland_terrain` noise, so the surface rolls by tens of blocks
+instead of sitting at one depth. The biome is an empty-spawner,
+no-precipitation biome with black fog; it runs two narrow canyon/ravine
+carvers and places the ore features (25% fewer Overworld ores, 25% more
+ancient debris than the Nether).
 
 **Config.** `wastelandEnabled` turns the controller off (spawn, buffs,
 build lock, totem); the worldgen itself is baked into the world and stays.

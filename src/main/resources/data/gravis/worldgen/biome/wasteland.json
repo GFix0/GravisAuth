@@ -23,7 +23,8 @@
     "minecraft:visual/sky_color": "#000000"
   },
   "carvers": [
-    "gravis:wasteland_canyon"
+    "gravis:wasteland_canyon",
+    "gravis:wasteland_ravine"
   ],
   "downfall": 0.0,
   "effects": {

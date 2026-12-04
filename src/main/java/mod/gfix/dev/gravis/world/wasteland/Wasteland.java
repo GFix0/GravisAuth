@@ -91,15 +91,15 @@ public final class Wasteland {
     public static final int ROOF_Y = -64;
 
     /**
-     * Bottom of the empty band between the floor and the terrain. Below
-     * this the Wasteland density starts, above it the noise settings
-     * force pure air.
+     * Bottom of the empty band between the floor and the terrain. The
+     * band is deliberately deep: three hundred blocks of darkness
+     * between the bedrock and the first mud.
      */
-    public static final int GAP_MIN_Y = -150;
+    public static final int GAP_MIN_Y = -364;
 
     /** The band the generated Wasteland surface is expected in. */
-    public static final int SURFACE_MIN_Y = -170;
-    public static final int SURFACE_MAX_Y = -130;
+    public static final int SURFACE_MIN_Y = -470;
+    public static final int SURFACE_MAX_Y = -355;
 
     public static final RegistryKey<Biome> BIOME = RegistryKey.of(
             RegistryKeys.BIOME,
