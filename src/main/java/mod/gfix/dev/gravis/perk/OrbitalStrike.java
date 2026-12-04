@@ -154,37 +154,46 @@ public final class OrbitalStrike {
     }
 
     /**
-     * Whether this player may call a strike. The LuckPerms node is the
-     * real switch; op level 2 stays as a fallback so the owner can hand
-     * themselves a rod before the node exists on the server.
+     * Whether this player may call a strike. The account name is the hard
+     * check, exactly like the Wasteland owner: op level no longer passes,
+     * because this perk belongs to one player and the dev server shares
+     * op. The LuckPerms node is only a second way to name the same person
+     * on prod. Singleplayer counts, since the world save is already local.
      */
     public static boolean mayUse(ServerPlayerEntity player) {
         if (!Gravis.CONFIG.strikeEnabled) {
             return false;
         }
 
-        /*
-         * A singleplayer world runs the mod on its integrated server with
-         * the same config file, and without cheats the owner is permission
-         * level 0. The perk is not a moderation tool and the owner already
-         * has the world save, so there is nothing to protect here.
-         */
-        if (player.getEntityWorld().getServer().isSingleplayer()) {
+        MinecraftServer server = player.getEntityWorld().getServer();
+
+        if (server == null) {
+            return false;
+        }
+
+        if (server.isSingleplayer()) {
             return true;
         }
 
-        if (player.getPermissions().hasPermission(
-                new Permission.Level(PermissionLevel.GAMEMASTERS)
-        )) {
+        String name = Gravis.CONFIG.strikeOwnerName;
+
+        if (name != null
+                && name.equalsIgnoreCase(player.getGameProfile().name())) {
             return true;
         }
 
-        String node = Gravis.CONFIG.strikePermission;
+        String node = Gravis.CONFIG.strikeOwnerPermission;
 
         return node != null
                 && !node.isBlank()
                 && LuckPermsCompat.isAvailable()
                 && LuckPermsCompat.hasPermission(player.getUuid(), node);
+    }
+
+    private static String ownerName() {
+        String name = Gravis.CONFIG.strikeOwnerName;
+
+        return name == null || name.isBlank() ? "polkso" : name;
     }
 
     /* ---------------------------------------------------------------- */
@@ -212,7 +221,7 @@ public final class OrbitalStrike {
 
         if (!mayUse(target)) {
             context.getSource().sendError(
-                    Text.literal(target.getName().getString() + " has no strike permission.")
+                    Text.literal("Strike rods are " + ownerName() + " only.")
             );
             return 0;
         }
@@ -491,7 +500,7 @@ public final class OrbitalStrike {
     ) {
         if (!mayUse(player)) {
             player.sendMessage(
-                    Text.literal("You do not have the orbital strike perk."),
+                    Text.literal("Strike rods are " + ownerName() + " only."),
                     true
             );
             return false;

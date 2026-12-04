@@ -142,9 +142,10 @@ the eye, which used to stop on grass or water at the shooter's feet).
   `LAST_USE` timestamp map.
 - 36 Nuke + 36 Stab rods per player per rolling 5 days, persisted in
   `gravis-strike.json`. Each rod is one use.
-- The perk is `gravis.perk.strike`; op level 2 is a dev fallback. A perk
-  holder may give themselves a rod; giving to someone else needs an op, so
-  a random player cannot burn the quota.
+- **Only polkso**: `strikeOwnerName` is the hard check, same as the
+  Wasteland owner; op level does not pass. `strikeOwnerPermission` is an
+  optional second name through LuckPerms. Singleplayer counts. A rod held
+  by anyone else does nothing.
 
 ## Testing
 
@@ -167,10 +168,10 @@ the eye, which used to stop on grass or water at the shooter's feet).
   (they warn players with the 10-second "Server Restart..." title).
 - 1.3.0 deploy needs a **fresh season** (worldgen is in `level.dat`), the
   new jar, and deleting `gravis-wasteland.json` and `gravis-strike.json`;
-  grant `gravis.wasteland.owner` to GFix0 and `gravis.perk.strike` to
-  polkso. If `config/gravis.json` predates the perk, delete its `strike*`
-  keys: Gson lays the file over the class defaults, so an old
-  `"strikeCooldownSeconds": 30` overrides the new 10 s.
+  grant `gravis.wasteland.owner` to GFix0 (strike rods are name-locked to
+  polkso, no node needed). If `config/gravis.json` predates the perk,
+  delete its `strike*` keys: Gson lays the file over the class defaults, so
+  an old `"strikeCooldownSeconds": 30` overrides the new 10 s.
 - Moderation: no permanent bans; max 30 days for very bad chat, max 7 days
   for cheating; spawn camping over 10 minutes; 3 warnings = 3–30 day ban;
   warnings expire after 30 days. Possessing a cheat in the pack is a

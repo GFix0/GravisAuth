@@ -129,10 +129,11 @@ use `/team` for player teams instead.
 ## Orbital strike
 
 `/strike nuke [player]` and `/strike stab [player]` give a one-use fishing
-rod named **Nuke** or **Stab** in plain white. The perk is the LuckPerms
-node `gravis.perk.strike`; op level 2 is a dev fallback, and a perk holder
-may give themselves a rod. Giving a rod to someone else needs an operator,
-so a random player cannot burn the quota.
+rod named **Nuke** or **Stab** in plain white. Only the account in
+`strikeOwnerName` — **polkso** — may run the command or fire a rod; op
+level no longer passes, and `strikeOwnerPermission` is an optional second
+name through LuckPerms. Giving a rod to someone else needs an operator, so
+a random player cannot burn the quota.
 
 Right-click at a block up to 256 blocks away and the charges fall on the
 column under the crosshair. **Nuke** is eight concentric rings (radius 10

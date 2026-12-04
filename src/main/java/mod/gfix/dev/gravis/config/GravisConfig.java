@@ -114,10 +114,19 @@ public class GravisConfig {
     public boolean strikeEnabled = true;
 
     /**
-     * LuckPerms node that grants the rod. Op level 2 still passes, so the
-     * owner can test before the node is assigned.
+     * The only account that may run /strike or fire a rod. This is the
+     * hard check, the same way the Wasteland names its owner; op level
+     * does not pass, because the perk belongs to one player and the dev
+     * server shares op between several accounts. Singleplayer always
+     * counts, since the world save is already local.
      */
-    public String strikePermission = "gravis.perk.strike";
+    public String strikeOwnerName = "polkso";
+
+    /**
+     * Optional second way to name that same account through LuckPerms.
+     * Leave it to one person: anybody holding this node can strike.
+     */
+    public String strikeOwnerPermission = "gravis.perk.strike";
 
     /**
      * Minimum seconds between two strikes, applied through the vanilla
