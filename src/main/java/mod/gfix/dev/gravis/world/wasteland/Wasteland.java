@@ -424,12 +424,6 @@ public final class Wasteland {
         player.setVelocity(velocity);
         player.fallDistance = 0.0D;
 
-        player.sendMessage(
-                Text.literal("You fall through the bedrock into the Wasteland.")
-                        .formatted(Formatting.DARK_GRAY),
-                true
-        );
-
         sendPayload(player);
     }
 
@@ -471,12 +465,6 @@ public final class Wasteland {
 
         removeBuffs(player);
         sendPayload(player);
-
-        player.sendMessage(
-                Text.literal("You climb out of the Wasteland.")
-                        .formatted(Formatting.DARK_GRAY),
-                true
-        );
     }
 
     private static void teleportToSpawn(ServerPlayerEntity player) {
@@ -590,9 +578,14 @@ public final class Wasteland {
             SPAWNED.add(uuid);
             save();
 
-            if (!player.getEntityWorld().getRegistryKey().equals(KEY)) {
-                teleportToSpawn(player);
-            }
+            /*
+             * Always move to the spawn on the first join of the
+             * season, even if the saved position is already in the
+             * wasteland: a player who logged out above the roof would
+             * otherwise be bounced straight back to the overworld by
+             * the tick below.
+             */
+            teleportToSpawn(player);
         } else if (player.getEntityWorld().getRegistryKey().equals(KEY)) {
             applyBuffs(player);
         }

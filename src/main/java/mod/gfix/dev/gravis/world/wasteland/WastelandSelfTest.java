@@ -8,6 +8,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.registry.Registries;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.registry.RegistryKeys;
+import net.minecraft.registry.tag.EnchantmentTags;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
@@ -46,6 +47,16 @@ public final class WastelandSelfTest {
                     .getOrThrow(RegistryKeys.ENCHANTMENT)
                     .getOptionalValue(curse)
                     .isPresent());
+
+            var enchantments = server.getRegistryManager()
+                    .getOrThrow(RegistryKeys.ENCHANTMENT);
+            Enchantment curseValue = enchantments
+                    .getOptionalValue(curse)
+                    .orElse(null);
+
+            check("curse is in the curse tag", curseValue != null
+                    && enchantments.getEntry(curseValue)
+                    .isIn(EnchantmentTags.CURSE));
 
             ItemStack totem = WastelandTotem.create(server);
             check("totem stack built", !totem.isEmpty());

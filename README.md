@@ -167,8 +167,9 @@ item, so a relog or a death cannot reset it. On death it is lifted out
 of the inventory before the drop and handed back on respawn, so the owner
 never loses it.
 
-The curse is a real enchantment and shows in the tooltip. Anyone except
-the owner who carries the totem anywhere in their inventory gets Darkness
+The curse is a real enchantment and is in the `minecraft:curse` tag, so
+the tooltip paints it red like the vanilla curses. Anyone except the
+owner who carries the totem anywhere in their inventory gets Darkness
 and Wither.
 
 **The client.** Non-owners do not see their XYZ in F3 while in the
