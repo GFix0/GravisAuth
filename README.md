@@ -190,6 +190,60 @@ flavour is spent, how long until the oldest rod ages out of the window.
 The nuke no longer draws a particle beam; the stab keeps its short impact
 flash, and a beacon charge plays when a rod fires.
 
+## Unique perks
+
+Personal rewards are data, not code: `config/gravis-perks.json` ties an
+account to a set of perk ids and their settings. The file is created on the
+first start with the 15TACOS15 preset and is safe to edit while the server is
+down (or edit it and run `/perks reload`).
+
+```json
+{
+  "players": [
+    {
+      "name": "15TACOS15",
+      "uuid": "",
+      "perks": {
+        "flight":   { "lockSeconds": 60 },
+        "teleport": { "pearlCost": 1, "pvpLockSeconds": 60, "cooldownSeconds": 10 }
+      }
+    }
+  ]
+}
+```
+
+`uuid` is filled in on the player's first join, so a name-only entry keeps
+working after a rename. Either key is enough; name matching is
+case-insensitive.
+
+`/perks` shows your own perks. The rest is for ops level 3, the
+`perksAdminPermission` node (`gravis.perks.admin`) or the console:
+
+| command | meaning |
+| --- | --- |
+| `/perks list <player>` | one player's perks, by name or UUID |
+| `/perks grant <player> <perk>` | add a perk |
+| `/perks revoke <player> <perk>` | remove a perk |
+| `/perks set <player> <perk> <key> <value>` | change one setting without editing the file |
+| `/perks reload` | re-read the file after editing it |
+
+Built-in perks, all server-side:
+
+- `flight` — creative flight and no fall damage, for building. Another
+  player hitting the holder turns it off for `lockSeconds` (default 60), and
+  the fall damage comes back with it.
+- `teleport` — `/ptp <x> <y> <z> [world]` with `overworld`, `the_nether`,
+  `the_end` or a full world id. Costs `pearlCost` ender pearls (default 1),
+  refused while the End is sealed, refused in the Wasteland for anyone but
+  its owner, and locked for `pvpLockSeconds` after a hit. `cooldownSeconds`
+  defaults to 10.
+- `health` — raises max health to `maxHealth` (default 40, in half-hearts).
+  Not assigned by default; it is the hook for a tank reward.
+
+`perksEnabled` turns the flight and health ticks off and makes `/ptp`
+refuse, without touching the file. A malformed file is logged and treated
+as empty, so a typo never stops the server.
+
 ## The Wasteland
 
 The bottom of the Overworld itself, owned by one player. There is no second

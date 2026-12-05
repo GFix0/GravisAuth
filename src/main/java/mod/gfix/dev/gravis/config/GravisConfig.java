@@ -177,6 +177,21 @@ public class GravisConfig {
     public int strikeLimitDays = 5;
 
     /**
+     * Unique perks: per-player abilities kept in
+     * {@code config/gravis-perks.json} and managed with {@code /perks}.
+     * Turning this off stops the flight and health ticks and makes the
+     * teleport command refuse, but leaves the file untouched.
+     */
+    public boolean perksEnabled = true;
+
+    /**
+     * LuckPerms node that may run the admin half of {@code /perks}
+     * ({@code grant}, {@code revoke}, {@code reload},
+     * {@code list <player>}). Ops level 3 and the console always pass.
+     */
+    public String perksAdminPermission = "gravis.perks.admin";
+
+    /**
      * In-game {@code /report <player> <reason>} files a normal support
      * ticket on the website, authored by the reporter's account.
      *

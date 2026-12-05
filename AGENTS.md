@@ -224,6 +224,46 @@ per `reportCooldownSeconds` (60).
   optional second name through LuckPerms. Singleplayer counts. A rod held
   by anyone else does nothing.
 
+## Unique perks
+
+Per-player rewards are data, not code. `config/gravis-perks.json` maps a
+name, a UUID or both to a set of perk ids, each with its own settings
+object; `PerkRegistry` loads it at startup and re-reads it on
+`/perks reload`. The file is created on the first start with the
+15TACOS15 preset (`flight` + `teleport`). A malformed file is logged and
+treated as empty, never fatal.
+
+Commands: `/perks` (own), `/perks list <player>`, `/perks grant|revoke
+<player> <perk>`, `/perks set <player> <perk> <key> <value>`,
+`/perks reload`. The admin half needs op level 3, the
+`perksAdminPermission` node (`gravis.perks.admin`) or the console.
+`perksEnabled=false` stops the ticks and makes `/ptp` refuse without
+touching the file. The UUID is filled in on the first real join; Carpet
+fake players do not fire `ServerPlayConnectionEvents.JOIN`, so a bot
+entry stays name-only.
+
+- `flight` (`FlightPerk`): sets `abilities.allowFlying` and zeroes
+  `fallDistance` every tick, and cancels `DamageTypes.FALL` in
+  `ALLOW_DAMAGE`. Creative/spectator are untouched; the else branch also
+  cleans up a revoked perk or an old player file. Another player's damage
+  turns it off for `lockSeconds` (60).
+- `teleport` (`TeleportPerk`): `/ptp <x> <y> <z> [world]`, aliases
+  `overworld` / `the_nether` / `the_end` or a full id. Costs
+  `pearlCost` pearls, has `cooldownSeconds`, refuses the sealed End
+  (`EndGate`), refuses `y < Wasteland.ROOF_Y` in the Overworld for
+  non-owners, and checks the world's build height. Uses
+  `ServerPlayerEntity.teleportTo(TeleportTarget)`; do not swap it for the
+  raw `teleport` overload.
+- `health` (`HealthPerk`): a persistent `gravis:perk_health` modifier on
+  `MAX_HEALTH`, `maxHealth - 20` (default 40 total). Removed when the perk
+  is gone. Not assigned by default.
+- `PvpLock`: one "last hit" timestamp per victim from
+  `ServerLivingEntityEvents.AFTER_DAMAGE`, cleared on respawn; each perk
+  reads it with its own window. Any player-caused damage counts.
+
+Keep all of it after the `isDedicatedServer()` gate: a client must not
+register the commands, the tick or the damage listener.
+
 ## Environment split (client vs dedicated)
 
 The mod is installed on clients and on the server, and the two must not
@@ -294,10 +334,14 @@ share behaviour:
 - `/party` is temporary, nameless, members leave on logout, and the team
   auto-deletes when the last member leaves.
 
-## Current state (2026-12-04)
+## Current state (2026-12-05)
 
-- **1.4.2** shipped to prod and published on the site (`latest.txt` 1.4.2,
-  `mods` 1.4.2). Season 2 world is live with player inventories, echests,
+- **1.4.5** is the build in `/opt/minecraft/mods` and on the site:
+  silk-touch pickaxe, amethyst Eye trim and pale oak supplies in the hut.
+- **1.5.0** is local, not deployed: the unique-perk registry with the
+  15TACOS15 `flight` + `teleport` preset. `health` is ready but
+  unassigned. Test on dev before shipping.
+- Season 2 world is live with player inventories, echests,
   stats, advancements and positions carried over; the Wasteland hut is
   placed at -27657/-397/12657 with role-based loot.
 - 1.4.x added: `/strike info` + sky beam + charge sound, Wasteland caches
