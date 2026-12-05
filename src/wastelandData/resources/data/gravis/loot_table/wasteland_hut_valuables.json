@@ -55,7 +55,7 @@
           "functions": [
             {
               "function": "minecraft:set_count",
-              "count": { "type": "minecraft:uniform", "min": 32, "max": 64 }
+              "count": { "type": "minecraft:uniform", "min": 64, "max": 96 }
             }
           ]
         }
@@ -70,7 +70,7 @@
           "functions": [
             {
               "function": "minecraft:set_count",
-              "count": { "type": "minecraft:uniform", "min": 32, "max": 64 }
+              "count": { "type": "minecraft:uniform", "min": 64, "max": 96 }
             }
           ]
         }
@@ -92,7 +92,7 @@
       ]
     },
     {
-      "rolls": { "type": "minecraft:uniform", "min": 2, "max": 3 },
+      "rolls": 4,
       "entries": [
         {
           "type": "minecraft:item",

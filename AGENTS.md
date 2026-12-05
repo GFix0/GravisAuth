@@ -239,13 +239,16 @@ get nothing.
 
 Loot tables are in `src/wastelandData/resources/data/gravis/loot_table/`
 and use `set_enchantments`, `set_components` (`base_color: black` for the
-shield) and `set_count`. The amethyst Eye trim was removed from the
-diamond chestplate in 1.5.4. Verified with `/loot insert` on dev (1.5.2):
-gear has 12 pieces including the netherite spear (sharpness 5, lunge 3,
-fire aspect 2, knockback 2, looting 3, unbreaking 3, mending); the sword
-and both maces carry fire aspect 2; valuables add 10-16 netherite upgrade
-templates and exactly 12 eyes of ender; supplies add 256-320 cobwebs (4-5
-stacks); the barrel has both maces and 640 breeze rods.
+shield, `minecraft:fireworks.flight_duration: 3` for the rockets) and
+`set_count`. The amethyst Eye trim was removed from the diamond
+chestplate in 1.5.4. Verified with `/loot insert` on dev (1.5.7): gear has
+14 pieces — armour, sword, axe, pickaxe, shovel, hoe, two tridents
+(Loyalty 3 and Riptide 3, both unbreaking 3 + mending), black shield,
+netherite spear and an elytra with unbreaking 3 + mending; the sword and
+both maces carry fire aspect 2; valuables add 128-192 golden apples,
+always 4 shulkers, 10-16 netherite upgrade templates and exactly 12 eyes
+of ender; supplies add 256-320 cobwebs (4-5 stacks); the barrel has both
+maces, 640 breeze rods and 3 stacks of flight-duration-3 fireworks.
 
 ## In-game reports
 
@@ -400,6 +403,10 @@ share behaviour:
 
 ## Current state (2026-12-05)
 
+- **1.5.7** hut loot: a second trident (Riptide 3, Unbreaking 3, Mending),
+  an elytra (Unbreaking 3 + Mending) in gear, always 4 shulker boxes and
+  128-192 golden apples in valuables, and 3 stacks of flight-duration-3
+  fireworks in the barrel.
 - **1.5.6** makes the Wasteland coordinate hiding work with **BetterF3**:
   its `coords` module and `chunk_file` line are hidden for non-owners
   below the floor, alongside the vanilla entries.

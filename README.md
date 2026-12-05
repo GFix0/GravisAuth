@@ -411,15 +411,17 @@ Chests and barrels are saved **empty**; after placement they get loot
 tables and a fresh seed each, so they roll on first open. Roles go by
 position order: first chest `wasteland_hut_gear` (maxed diamond armour
 without Frost Walker and without the amethyst trim, sword/axe/pickaxe/
-shovel/hoe, trident, black shield), second `wasteland_hut_valuables`
-(diamonds 64-128, netherite, 64-128 golden apples, ender pearls, 2-3
-shulkers, 10-16 netherite upgrade templates, 12 eyes of ender), third
-`wasteland_hut_food` (3 stacks golden carrots, 9 stacks bottles o'
-enchanting), every other chest `wasteland_hut_supplies` (256-320
-cobwebs), first barrel `wasteland_hut_barrel` (mace Density V + Wind
-Burst II, mace Breach IV, 10 stacks breeze rods, beef, ender chests).
-`amethyst: true` (only the owner) drops one amethyst shard into the gear
-chest.
+shovel/hoe, two tridents — Loyalty 3 and Riptide 3 —, black shield,
+netherite spear, elytra with Unbreaking 3 + Mending), second
+`wasteland_hut_valuables` (diamonds 64-128, netherite, 128-192 golden
+apples, ender pearls, always 4 shulkers, 10-16 netherite upgrade
+templates, 12 eyes of ender), third `wasteland_hut_food` (3 stacks golden
+carrots, 9 stacks bottles o' enchanting), every other chest
+`wasteland_hut_supplies` (256-320 cobwebs), first barrel
+`wasteland_hut_barrel` (mace Density V + Wind Burst II, mace Breach IV,
+10 stacks breeze rods, beef, ender chests, 3 stacks of flight-duration-3
+fireworks). `amethyst: true` (only the owner) drops one amethyst shard
+into the gear chest.
 
 Each hut also hides a `minecraft:lodestone` three blocks under its
 centre. Every owner gets one `minecraft:compass` bound to that lodestone
