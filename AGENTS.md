@@ -348,7 +348,8 @@ share behaviour:
 - Moderation: no permanent bans; max 30 days for very bad chat, max 7 days
   for cheating; spawn camping over 10 minutes; 3 warnings = 3–30 day ban;
   warnings expire after 30 days. Possessing a cheat in the pack is a
-  violation on its own.
+  violation on its own. CPVP (crystal PvP) is banned; the first offence
+  is a warning, then the normal three-warning ladder.
 - Keep GrimAC alert-only (jar `.disabled`) and Carpet Shadow Legacy
   installed. The hide-mod rules are fixed: no join/leave/death messages,
   not in tab or player count, permanent invisibility without bubbles.
