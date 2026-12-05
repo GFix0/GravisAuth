@@ -199,14 +199,17 @@ do not use the heightmap.
 `WastelandStructures` places **one hut per owner** once per world, one per
 tick after a 2 s delay. The list is `wastelandHuts` in the config: `owner`,
 `x`, `z`, `wasteland`, `amethyst`. Defaults: `GFix0` in the deep Wasteland
-at -27657 / 12657 (Y from `Wasteland.terrainY`), `polkso` at 29118 / 6377,
-`KzRomaKz` at -7431 / -28962 and `15TACOS15` at 2864 / 30211 on the normal
+at -9200 / 4200 (Y from `Wasteland.terrainY`), `polkso` at 9700 / 2100,
+`KzRomaKz` at -2500 / -9700 and `15TACOS15` at 1000 / 10100 on the normal
 Overworld surface. The surface entries are requests, not fixed spots: the
 noise biome source (cheap, no chunk generation) walks rings up to 1536
 blocks for the nearest column that is neither ocean nor river, then the
 chunk is generated once, the hut box is cleared and up to four layers of
-dirt are grown under any water column. Coordinates stay around thirty
-thousand blocks from spawn so nobody stumbles on a hut.
+dirt are grown under any water column. Coordinates stay around ten
+thousand blocks from spawn so nobody stumbles on a hut. A placed hut is
+never moved by a restart or by a config edit: the change takes effect in
+the next world, or delete its entry in `gravis-structures.json` (or the
+whole file) to re-place it immediately.
 
 The template lives in the server-only data mod:
 `src/wastelandData/resources/data/gravis/structure/wasteland_hut.nbt`
@@ -403,6 +406,16 @@ share behaviour:
 
 ## Current state (2026-12-05)
 
+- **1.5.8** moves the hut defaults from ~30k to ~10k from spawn:
+  `GFix0` -9200 / 4200 (deep Wasteland), `polkso` 9700 / 2100,
+  `KzRomaKz` -2500 / -9700, `15TACOS15` 1000 / 10100. The live
+  `config/gravis.json` predates the list and has no `wastelandHuts` key,
+  so the jar defaults are what the next world gets; the current 30k huts
+  stay until the wipe. A placed hut is no longer re-placed by a config
+  edit (only by deleting its entry in `gravis-structures.json` or the
+  file). Verified on dev with the prod seed
+  -3490087055183818679: the two water requests walked to dry land
+  (9745/2145 and 1064/10100), the others landed on the spot.
 - **1.5.7** hut loot: a second trident (Riptide 3, Unbreaking 3, Mending),
   an elytra (Unbreaking 3 + Mending) in gear, always 4 shulker boxes and
   128-192 golden apples in valuables, and 3 stacks of flight-duration-3

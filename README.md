@@ -393,15 +393,17 @@ a message pointing at the site instead of a stack trace.
 
 One hand-built structure, `gravis:wasteland_hut`, is placed **once per
 world for each owner** in `wastelandHuts` (owner, `x`, `z`, `wasteland`,
-`amethyst`). The owner's hut is the deep Wasteland one at `-27657` /
-`12657`, Y from `Wasteland.terrainY`. The other three (`polkso`,
+`amethyst`). The owner's hut is the deep Wasteland one at `-9200` /
+`4200`, Y from `Wasteland.terrainY`. The other three (`polkso`,
 `KzRomaKz`, `15TACOS15`) are on the normal Overworld surface, roughly
-thirty thousand blocks out and at separate bearings. A surface
+ten thousand blocks out and at separate bearings. A surface
 coordinate is only a request: the noise biome source is sampled (no
 chunk generation) in rings up to 1536 blocks for the nearest column
 that is not ocean or river, then the hut's box is cleared and up to four
 layers of dirt are grown under any water column. A placed hut never
-moves on restart; a config edit re-places it.
+moves on restart or after a config edit; delete its entry in
+`gravis-structures.json` (or the whole file) to place it at a new
+request, which is also what a wipe does by starting the world over.
 
 The template is the cleaned `wasteland_hut.nbt` in the server-only data
 mod (`data/gravis/structure/wasteland_hut.nbt`); the structure block that

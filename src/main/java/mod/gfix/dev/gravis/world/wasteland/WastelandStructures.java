@@ -56,11 +56,11 @@ import java.util.Set;
  * world.
  *
  * <p>The owner's hut is the deep Wasteland one at fixed coordinates. The
- * other three are on the normal Overworld surface, roughly thirty
+ * other three are on the normal Overworld surface, roughly ten
  * thousand blocks from spawn and at separate bearings, far enough that
- * nobody stumbles on one. A surface coordinate is only a request: most
- * points out there are ocean, so the nearest dry land is found from the
- * noise biome source before the chunk is generated.
+ * nobody stumbles on one. A surface coordinate is only a request: the
+ * nearest dry land is found from the noise biome source before the chunk
+ * is generated.
  *
  * <p>The template is a vanilla structure file in the server-only data mod
  * ({@code data/gravis/structure/wasteland_hut.nbt}). Its chests and
@@ -155,20 +155,26 @@ public final class WastelandStructures {
             state.owner = spec.owner;
 
             /*
-             * A config edit should not wait for the next wipe during
-             * development. The old hut stays where it was; only its
-             * bookkeeping is reset so this one is placed.
+             * Once a world has a hut, moving the request in the config
+             * must not silently place a second one: the old hut, its
+             * lodestone and whatever the players left in its chests would
+             * still be there. The change takes effect in the next world;
+             * delete this entry (or the whole file) to move one now.
              */
             if (state.placed && (state.specX != spec.x
                     || state.specZ != spec.z
                     || state.specWasteland != spec.wasteland
                     || state.specAmethyst != spec.amethyst)) {
                 Gravis.LOGGER.warn(
-                        "Wasteland hut: {} moved in the config; placing "
-                                + "it again at the new request.",
-                        spec.owner
+                        "Wasteland hut: {} is already placed at {} {} {}; "
+                                + "the config change takes effect in the "
+                                + "next world (delete gravis-structures.json "
+                                + "to re-place it now).",
+                        spec.owner,
+                        state.x,
+                        state.y,
+                        state.z
                 );
-                state.placed = false;
             }
         }
     }

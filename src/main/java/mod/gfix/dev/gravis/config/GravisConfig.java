@@ -259,18 +259,21 @@ public class GravisConfig {
      *
      * <p>{@code wasteland} puts the hut on the deep Wasteland surface, where
      * the owner build lock applies. Otherwise the hut goes on the normal
-     * Overworld surface, on the nearest dry land, because most random
-     * points at thirty thousand blocks are ocean. {@code amethyst} adds one
-     * amethyst shard to that hut's gear chest.
+     * Overworld surface, on the nearest dry land, because a random point
+     * can be ocean. {@code amethyst} adds one amethyst shard to that hut's
+     * gear chest.
      *
      * <p>Coordinates are only a rough position; the surface hunt moves the
-     * hut if the spot is water. A placed hut is never moved by a restart.
+     * hut if the spot is water. A placed hut is never moved by a restart
+     * or by a config edit; the next world places it at the current value.
+     * The defaults sit about ten thousand blocks from spawn, far enough
+     * that nobody stumbles on a hut but close enough to reach on foot.
      */
     public List<Hut> wastelandHuts = new ArrayList<>(List.of(
-            new Hut("GFix0", -27657, 12657, true, true),
-            new Hut("polkso", 29118, 6377, false, false),
-            new Hut("KzRomaKz", -7431, -28962, false, false),
-            new Hut("15TACOS15", 2864, 30211, false, false)
+            new Hut("GFix0", -9200, 4200, true, true),
+            new Hut("polkso", 9700, 2100, false, false),
+            new Hut("KzRomaKz", -2500, -9700, false, false),
+            new Hut("15TACOS15", 1000, 10100, false, false)
     ));
 
     /** One hut: its owner, a rough position and its two flags. */
