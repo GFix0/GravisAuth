@@ -10,7 +10,8 @@
     "MinecraftClientMixin",
     "ClientCommandSourceMixin",
     "PlayerPositionDebugHudEntryMixin",
-    "PlayerSectionPositionDebugHudEntryMixin"
+    "PlayerSectionPositionDebugHudEntryMixin",
+    "BetterF3BaseModuleMixin"
   ],
   "injectors": {
     "defaultRequire": 1

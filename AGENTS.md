@@ -300,6 +300,22 @@ entry stays name-only.
 Keep all of it after the `isDedicatedServer()` gate: a client must not
 register the commands, the tick or the damage listener.
 
+## Debug HUD coordinates
+
+The owner flag arrives on `gravis:wasteland`; the client stores it in
+`WastelandClient`, and `hideCoordinates()` is true for a non-owner below
+`y=-64`. Vanilla: `PlayerPositionDebugHudEntryMixin` and
+`PlayerSectionPositionDebugHudEntryMixin` cancel those two entries.
+
+**BetterF3 replaces the F3 screen with its own modules**, so the vanilla
+mixins never see the coordinate lines there. `BetterF3BaseModuleMixin`
+is a `@Pseudo` mixin on `BaseModule#linesFormatted` that switches off the
+`*_coords` lines and `chunk_file` (which names the exact chunk via
+`r.X.Z.mca`). It uses reflection, not `@Shadow`, so a BetterF3 update
+that renames a field leaves the lines visible instead of crashing the
+client. The original `enabled` value is restored when the player leaves
+the Wasteland. Other client HUD mods (Xaero, MiniHUD) are outside this.
+
 ## Environment split (client vs dedicated)
 
 The mod is installed on clients and on the server, and the two must not
@@ -384,6 +400,9 @@ share behaviour:
 
 ## Current state (2026-12-05)
 
+- **1.5.6** makes the Wasteland coordinate hiding work with **BetterF3**:
+  its `coords` module and `chunk_file` line are hidden for non-owners
+  below the floor, alongside the vanilla entries.
 - **1.5.5** fixes the owner's amethyst: the 1.5.4 cut checked the gear
   chest slot with `getStack`, which generated the whole roll and left the
   shard out. The roll is now explicit and the shard goes into a free slot.

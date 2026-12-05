@@ -299,8 +299,10 @@ owner who carries the totem anywhere in their inventory gets Darkness
 and Wither.
 
 **The client.** Non-owners do not see their XYZ in F3 while under the
-floor. There is no loading screen to hide: the fall never leaves the
-world.
+floor. The vanilla debug entries are cancelled, and BetterF3's own
+`coords` module and `chunk_file` line are hidden too, so the rule holds
+with BetterF3 installed. There is no loading screen to hide: the fall
+never leaves the world.
 
 **Commands.**
 
