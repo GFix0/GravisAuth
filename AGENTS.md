@@ -88,7 +88,7 @@ vanilla; below it is the Wasteland.
   persisted in `gravis-wasteland.json`.
 - The bottom is a real void: a hole in the floor bedrock drops the player
   out of the world; nothing catches them.
-- The Totem cancels a normal death (10-minute cooldown), is lifted out
+- The Totem cancels a normal death (3-minute cooldown), is lifted out
   before `PlayerInventory#dropAll` and returned on respawn/join.
 - Commands: `/wasteland`, `/wasteland spawn`, `/wasteland totem`.
   **There is no `/wasteland enter` or `/wasteland out`.**
@@ -196,10 +196,20 @@ do not use the heightmap.
 
 ## Wasteland hut
 
-`WastelandStructures` places `gravis:wasteland_hut` once per world at
-`wastelandHutX/Z` (-27657 / 12657), Y from `Wasteland.terrainY`, on the
-first tick after a 2 s delay. The template lives in the server-only data
-mod: `src/wastelandData/resources/data/gravis/structure/wasteland_hut.nbt`
+`WastelandStructures` places **one hut per owner** once per world, one per
+tick after a 2 s delay. The list is `wastelandHuts` in the config: `owner`,
+`x`, `z`, `wasteland`, `amethyst`. Defaults: `GFix0` in the deep Wasteland
+at -27657 / 12657 (Y from `Wasteland.terrainY`), `polkso` at 29118 / 6377,
+`KzRomaKz` at -7431 / -28962 and `15TACOS15` at 2864 / 30211 on the normal
+Overworld surface. The surface entries are requests, not fixed spots: the
+noise biome source (cheap, no chunk generation) walks rings up to 1536
+blocks for the nearest column that is neither ocean nor river, then the
+chunk is generated once, the hut box is cleared and up to four layers of
+dirt are grown under any water column. Coordinates stay around thirty
+thousand blocks from spawn so nobody stumbles on a hut.
+
+The template lives in the server-only data mod:
+`src/wastelandData/resources/data/gravis/structure/wasteland_hut.nbt`
 (10×9×8, 6 chests, 4 barrels, no structure block; the original save had
 one at `[9,0,7]` and it was stripped with a script that also reindexed the
 palette).
@@ -208,18 +218,31 @@ Chests/barrels are empty in the file. After placement, containers are
 sorted by x, y, z and get: 1st chest `wasteland_hut_gear`, 2nd
 `wasteland_hut_valuables`, 3rd `wasteland_hut_food`, rest
 `wasteland_hut_supplies`, 1st barrel `wasteland_hut_barrel`. Each gets
-`setLootTable(key, random.nextLong())` so it rolls on first open. The
-flag is `hutPlaced` in `gravis-structures.json`.
+`setLootTable(key, random.nextLong())` so it rolls on first open.
+`amethyst: true` (only `GFix0` by default) puts one `minecraft:amethyst_shard`
+in slot 0 of the gear chest; the loot table only fills free slots, so the
+shard survives the first open. State is a per-owner list in
+`gravis-structures.json` (position, lodestone position, `compassGiven`);
+delete the file with the world to place the huts again.
+
+Each hut gets a hidden `minecraft:lodestone` three blocks under its
+centre (`origin + size/2, -3`). The vanilla `LodestoneTrackerComponent`
+re-checks the point of interest every tick and clears a target with no
+lodestone behind it, so the block is required, not decorative. Each owner
+is handed a `minecraft:compass` with that tracker once per season, on
+join, if the inventory has no compass already bound to that lodestone
+(`once per season`: not re-created after a death or a loss). Non-owners
+get nothing.
 
 Loot tables are in `src/wastelandData/resources/data/gravis/loot_table/`
 and use `set_enchantments`, `set_components` (`base_color: black` for the
-shield, the amethyst Eye trim on the chestplate) and `set_count`. Verified
-with `/loot insert` on dev (1.5.2): gear has 12 pieces including the
-netherite spear (sharpness 5, lunge 3, fire aspect 2, knockback 2,
-looting 3, unbreaking 3, mending); the sword and both maces carry fire
-aspect 2; valuables add 10-16 netherite upgrade templates and exactly 12
-eyes of ender; supplies add 256-320 cobwebs (4-5 stacks); the barrel has
-both maces and 640 breeze rods.
+shield) and `set_count`. The amethyst Eye trim was removed from the
+diamond chestplate in 1.5.4. Verified with `/loot insert` on dev (1.5.2):
+gear has 12 pieces including the netherite spear (sharpness 5, lunge 3,
+fire aspect 2, knockback 2, looting 3, unbreaking 3, mending); the sword
+and both maces carry fire aspect 2; valuables add 10-16 netherite upgrade
+templates and exactly 12 eyes of ender; supplies add 256-320 cobwebs (4-5
+stacks); the barrel has both maces and 640 breeze rods.
 
 ## In-game reports
 
@@ -358,12 +381,20 @@ share behaviour:
 
 ## Current state (2026-12-05)
 
+- **1.5.4** (this build): four player huts (`wastelandHuts`) at ~30k
+  blocks, one per owner; the three non-owner huts are on the normal
+  Overworld surface on the nearest dry land, the owner's stays in the deep
+  Wasteland. Each hut gets a hidden lodestone under its centre and each
+  owner one lodestone compass per season (`compassGiven`). One
+  `minecraft:amethyst_shard` in the owner's gear chest; the amethyst Eye
+  trim is gone from the chestplate in every hut. Totem cooldown is 3
+  minutes.
 - **1.5.3** fixes the RCON restart exit: `Runtime.halt(75)` in the
   restart watchdog instead of `System.exit(75)`, so spark's shutdown
   hook can no longer leave the process at status 0. `Restart=on-failure`
   now brings the unit back, and `scripts/restart.sh` works without sudo
   while the server is running.
-- **1.5.2** (this build): the hut loot adds the netherite spear (sharpness
+- **1.5.2** the hut loot adds the netherite spear (sharpness
   5, lunge 3, fire aspect 2, knockback 2, looting 3, unbreaking 3,
   mending), fire aspect 2 on the sword and both maces, 10-16 netherite
   upgrade templates and exactly 12 eyes of ender in valuables, and

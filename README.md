@@ -286,11 +286,12 @@ death respawns there.
 
 **The Totem of Wasteland.** `gravis:totem_of_wasteland`, an epic item
 with `gravis:curse_of_wasteland` on it. It saves the carrier like a
-vanilla totem but is not consumed; it goes on a ten-minute cooldown
+vanilla totem but is not consumed; it goes on a three-minute cooldown
 instead. The cooldown is stored in `gravis-wasteland.json`, not on the
 item, so a relog or a death cannot reset it. On death it is lifted out
 of the inventory before the drop and handed back on respawn, so the owner
-never loses it.
+never loses it. The totem is the owner's alone (`GFix0`); everyone else
+holding it gets the curse.
 
 The curse is a real enchantment and is in the `minecraft:curse` tag, so
 the tooltip paints it red like the vanilla curses. Anyone except the
@@ -386,26 +387,45 @@ GRANT INSERT ON gravis.ticket_messages TO 'gravisauth'@'localhost';
 `reportEnabled` turns the command off; without the grants it answers with
 a message pointing at the site instead of a stack trace.
 
-### The hut
+### The huts
 
 One hand-built structure, `gravis:wasteland_hut`, is placed **once per
-world** at `wastelandHutX` / `wastelandHutZ` (default `-27657` / `12657`),
-on the deep surface (`Wasteland.terrainY`). The template is the cleaned
-`wasteland_hut.nbt` in the server-only data mod
-(`data/gravis/structure/wasteland_hut.nbt`); the structure block that was
-used to save it has been stripped.
+world for each owner** in `wastelandHuts` (owner, `x`, `z`, `wasteland`,
+`amethyst`). The owner's hut is the deep Wasteland one at `-27657` /
+`12657`, Y from `Wasteland.terrainY`. The other three (`polkso`,
+`KzRomaKz`, `15TACOS15`) are on the normal Overworld surface, roughly
+thirty thousand blocks out and at separate bearings. A surface
+coordinate is only a request: the noise biome source is sampled (no
+chunk generation) in rings up to 1536 blocks for the nearest column
+that is not ocean or river, then the hut's box is cleared and up to four
+layers of dirt are grown under any water column. A placed hut never
+moves on restart; a config edit re-places it.
+
+The template is the cleaned `wasteland_hut.nbt` in the server-only data
+mod (`data/gravis/structure/wasteland_hut.nbt`); the structure block that
+was used to save it has been stripped.
 
 Chests and barrels are saved **empty**; after placement they get loot
 tables and a fresh seed each, so they roll on first open. Roles go by
 position order: first chest `wasteland_hut_gear` (maxed diamond armour
-without Frost Walker, sword/axe/pickaxe/shovel/hoe, trident, black shield),
-second `wasteland_hut_valuables` (diamonds 64-128, netherite, 64-128
-golden apples, ender pearls, 2-3 shulkers), third `wasteland_hut_food`
-(3 stacks golden carrots, 9 stacks bottles o' enchanting), every other
-chest `wasteland_hut_supplies`, first barrel `wasteland_hut_barrel`
-(mace Density V + Wind Burst II, mace Breach IV, 10 stacks breeze rods,
-beef, ender chests). State lives in `gravis-structures.json`
-(`hutPlaced`); delete it with the world to place the hut again.
+without Frost Walker and without the amethyst trim, sword/axe/pickaxe/
+shovel/hoe, trident, black shield), second `wasteland_hut_valuables`
+(diamonds 64-128, netherite, 64-128 golden apples, ender pearls, 2-3
+shulkers, 10-16 netherite upgrade templates, 12 eyes of ender), third
+`wasteland_hut_food` (3 stacks golden carrots, 9 stacks bottles o'
+enchanting), every other chest `wasteland_hut_supplies` (256-320
+cobwebs), first barrel `wasteland_hut_barrel` (mace Density V + Wind
+Burst II, mace Breach IV, 10 stacks breeze rods, beef, ender chests).
+`amethyst: true` (only the owner) drops one amethyst shard into the gear
+chest.
+
+Each hut also hides a `minecraft:lodestone` three blocks under its
+centre. Every owner gets one `minecraft:compass` bound to that lodestone
+**once per season**, granted on join; it is not re-created if lost. The
+block is required: the vanilla tracker clears itself when the point of
+interest is gone. State lives in `gravis-structures.json` (per-owner
+position, lodestone and `compassGiven`); delete it with the world to
+place the huts again.
 
 ## Hidden players in tab completion
 

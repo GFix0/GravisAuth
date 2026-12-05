@@ -1,5 +1,8 @@
 package mod.gfix.dev.gravis.config;
 
+import java.util.ArrayList;
+import java.util.List;
+
 public class GravisConfig {
 
     /**
@@ -245,15 +248,56 @@ public class GravisConfig {
     /** Random search radius around 0,0 for cache sites, in blocks. */
     public int wastelandCacheRadius = 1500;
 
-    /** Place the hand-built hut once per world, at fixed coordinates. */
+    /** Place the hand-built huts once per world. */
     public boolean wastelandHutEnabled = true;
 
     /** Structure id inside the server-only data mod. */
     public String wastelandHutStructure = "gravis:wasteland_hut";
 
-    public int wastelandHutX = -27657;
+    /**
+     * One hut per player, placed once per world.
+     *
+     * <p>{@code wasteland} puts the hut on the deep Wasteland surface, where
+     * the owner build lock applies. Otherwise the hut goes on the normal
+     * Overworld surface, on the nearest dry land, because most random
+     * points at thirty thousand blocks are ocean. {@code amethyst} adds one
+     * amethyst shard to that hut's gear chest.
+     *
+     * <p>Coordinates are only a rough position; the surface hunt moves the
+     * hut if the spot is water. A placed hut is never moved by a restart.
+     */
+    public List<Hut> wastelandHuts = new ArrayList<>(List.of(
+            new Hut("GFix0", -27657, 12657, true, true),
+            new Hut("polkso", 29118, 6377, false, false),
+            new Hut("KzRomaKz", -7431, -28962, false, false),
+            new Hut("15TACOS15", 2864, 30211, false, false)
+    ));
 
-    public int wastelandHutZ = 12657;
+    /** One hut: its owner, a rough position and its two flags. */
+    public static class Hut {
+        public String owner = "";
+        public int x;
+        public int z;
+        public boolean wasteland;
+        public boolean amethyst;
+
+        public Hut() {
+        }
+
+        public Hut(
+                String owner,
+                int x,
+                int z,
+                boolean wasteland,
+                boolean amethyst
+        ) {
+            this.owner = owner;
+            this.x = x;
+            this.z = z;
+            this.wasteland = wasteland;
+            this.amethyst = amethyst;
+        }
+    }
 
     /**
      * Greet players on their very first join.

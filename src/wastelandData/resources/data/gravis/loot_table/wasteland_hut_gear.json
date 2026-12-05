@@ -40,15 +40,6 @@
                 "minecraft:mending": 1
               },
               "add": false
-            },
-            {
-              "function": "minecraft:set_components",
-              "components": {
-                "minecraft:trim": {
-                  "material": "minecraft:amethyst",
-                  "pattern": "minecraft:eye"
-                }
-              }
             }
           ]
         }

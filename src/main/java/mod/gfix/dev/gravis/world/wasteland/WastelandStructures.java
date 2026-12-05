@@ -3,23 +3,39 @@ package mod.gfix.dev.gravis.world.wasteland;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import mod.gfix.dev.gravis.Gravis;
+import mod.gfix.dev.gravis.config.GravisConfig;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.minecraft.block.Block;
+import net.minecraft.block.BlockState;
+import net.minecraft.block.Blocks;
 import net.minecraft.block.entity.BarrelBlockEntity;
 import net.minecraft.block.entity.ChestBlockEntity;
+import net.minecraft.component.DataComponentTypes;
+import net.minecraft.component.type.LodestoneTrackerComponent;
+import net.minecraft.inventory.Inventory;
 import net.minecraft.inventory.LootableInventory;
-import net.minecraft.loot.LootTable;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.registry.RegistryKeys;
+import net.minecraft.registry.entry.RegistryEntry;
+import net.minecraft.registry.tag.BiomeTags;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.structure.StructurePlacementData;
 import net.minecraft.structure.StructureTemplate;
+import net.minecraft.text.Text;
+import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.WorldSavePath;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.GlobalPos;
 import net.minecraft.util.math.Vec3i;
+import net.minecraft.world.Heightmap;
 import net.minecraft.world.World;
+import net.minecraft.world.biome.Biome;
 
 import java.io.IOException;
 import java.io.Reader;
@@ -28,18 +44,37 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
- * The Wasteland hut: one hand-built structure placed at fixed coordinates,
- * once per world.
+ * The player huts: one hand-built structure per owner, placed once per
+ * world.
+ *
+ * <p>The owner's hut is the deep Wasteland one at fixed coordinates. The
+ * other three are on the normal Overworld surface, roughly thirty
+ * thousand blocks from spawn and at separate bearings, far enough that
+ * nobody stumbles on one. A surface coordinate is only a request: most
+ * points out there are ocean, so the nearest dry land is found from the
+ * noise biome source before the chunk is generated.
  *
  * <p>The template is a vanilla structure file in the server-only data mod
  * ({@code data/gravis/structure/wasteland_hut.nbt}). Its chests and
  * barrels are saved empty; this class assigns the loot tables after
  * placement, with a fresh seed each, so every container rolls on first
- * open instead of carrying baked items.
+ * open instead of carrying baked items. The owner's hut gets one extra
+ * amethyst shard in its gear chest; the shard is a real stack, so it sits
+ * in the chest and the loot fills the remaining slots.
+ *
+ * <p>Every hut gets a hidden lodestone three blocks under its centre and
+ * its owner gets a lodestone compass bound to it once per season. The
+ * compass is not re-created if it is lost; the next world wipe is the
+ * next season and hands out a fresh one.
  *
  * <p>Roles are assigned by container order, sorted by position: the first
  * chest gets the gear, the second the valuables, the third the food, every
@@ -59,9 +94,17 @@ public final class WastelandStructures {
     private static final String SUPPLIES = "wasteland_hut_supplies";
     private static final String BARREL = "wasteland_hut_barrel";
 
-    private static Path file;
+    /** Two seconds after startup, so the world is fully loaded. */
+    private static final int STARTUP_DELAY_TICKS = 40;
 
-    private static boolean hutPlaced;
+    /** How far a dry-land hunt may walk away from the requested spot. */
+    private static final int LAND_SEARCH_RADIUS = 1536;
+    private static final int LAND_SEARCH_STEP = 64;
+
+    /** Owner name (lower case) to the placed or pending hut. */
+    private static final Map<String, HutState> HUTS = new LinkedHashMap<>();
+
+    private static Path file;
 
     private static int delay;
 
@@ -73,46 +116,103 @@ public final class WastelandStructures {
         ServerTickEvents.END_SERVER_TICK.register(WastelandStructures::tick);
     }
 
+    /* ---------------------------------------------------------------- */
+    /* Placement                                                        */
+    /* ---------------------------------------------------------------- */
+
     private static void load(MinecraftServer server) {
         file = server.getSavePath(WorldSavePath.ROOT)
                 .resolve("gravis-structures.json");
 
-        hutPlaced = false;
+        HUTS.clear();
         delay = 0;
 
-        if (!Files.exists(file)) {
-            return;
+        Data data = read();
+
+        Set<String> owners = new HashSet<>();
+
+        for (GravisConfig.Hut spec : huts()) {
+            if (spec != null && spec.owner != null) {
+                owners.add(key(spec.owner));
+            }
         }
 
-        try (Reader reader = Files.newBufferedReader(file)) {
-            Data data = GSON.fromJson(reader, Data.class);
-
-            if (data != null) {
-                hutPlaced = data.hutPlaced;
+        if (data != null && data.huts != null) {
+            for (HutState state : data.huts) {
+                if (state != null && state.owner != null
+                        && owners.contains(key(state.owner))) {
+                    HUTS.put(key(state.owner), state);
+                }
             }
-        } catch (Exception exception) {
-            Gravis.LOGGER.error(
-                    "Could not read {}; the hut is placed again.",
-                    file,
-                    exception
-            );
+        }
+
+        /* Create a state for a hut the file does not know yet. */
+        for (GravisConfig.Hut spec : huts()) {
+            if (spec == null || spec.owner == null) {
+                continue;
+            }
+
+            HutState state = stateFor(spec);
+            state.owner = spec.owner;
+
+            /*
+             * A config edit should not wait for the next wipe during
+             * development. The old hut stays where it was; only its
+             * bookkeeping is reset so this one is placed.
+             */
+            if (state.placed && (state.specX != spec.x
+                    || state.specZ != spec.z
+                    || state.specWasteland != spec.wasteland
+                    || state.specAmethyst != spec.amethyst)) {
+                Gravis.LOGGER.warn(
+                        "Wasteland hut: {} moved in the config; placing "
+                                + "it again at the new request.",
+                        spec.owner
+                );
+                state.placed = false;
+            }
         }
     }
 
     private static void tick(MinecraftServer server) {
-        if (hutPlaced || !Gravis.CONFIG.wastelandHutEnabled) {
+        if (!Gravis.CONFIG.wastelandHutEnabled) {
             return;
         }
 
-        /* Two seconds after startup, so the world is fully loaded. */
-        if (++delay < 40) {
+        if (delay < STARTUP_DELAY_TICKS) {
+            delay++;
             return;
         }
 
-        place(server);
+        /*
+         * One hut per tick: placing one generates its chunk and, on the
+         * surface, may walk the land hunt, which must not stack up in a
+         * single tick.
+         */
+        for (GravisConfig.Hut spec : huts()) {
+            if (spec == null || spec.owner == null) {
+                continue;
+            }
+
+            HutState state = stateFor(spec);
+
+            if (!state.placed) {
+                place(server, spec, state);
+                save();
+                return;
+            }
+        }
+
+        if (server.getTicks() % 20 == 0) {
+            grantCompasses(server);
+        }
     }
 
-    private static void place(MinecraftServer server) {
+    private static void place(
+            MinecraftServer server,
+            GravisConfig.Hut spec,
+            HutState state
+    ) {
         ServerWorld world = server.getWorld(World.OVERWORLD);
 
         if (world == null) {
@@ -128,7 +228,7 @@ public final class WastelandStructures {
                     "Wasteland hut: bad structure id '{}'",
                     Gravis.CONFIG.wastelandHutStructure
             );
-            finish();
+            state.placed = true;
             return;
         }
 
@@ -141,16 +241,24 @@ public final class WastelandStructures {
                     "Wasteland hut: structure {} is not on the server's data pack",
                     id
             );
-            finish();
+            state.placed = true;
             return;
         }
 
         StructureTemplate template = found.get();
 
-        int x = Gravis.CONFIG.wastelandHutX;
-        int z = Gravis.CONFIG.wastelandHutZ;
-        int y = (int) Math.floor(Wasteland.terrainY(world, x, z));
-        BlockPos origin = new BlockPos(x, y, z);
+        BlockPos origin = spec.wasteland
+                ? deepOrigin(world, spec.x, spec.z)
+                : surfaceOrigin(world, spec.x, spec.z);
+
+        if (origin == null) {
+            state.placed = true;
+            return;
+        }
+
+        if (!spec.wasteland) {
+            clearFootprint(world, template, origin);
+        }
 
         StructurePlacementData placement = new StructurePlacementData()
                 .setIgnoreEntities(false)
@@ -162,38 +270,218 @@ public final class WastelandStructures {
                 BlockPos.ORIGIN,
                 placement,
                 world.getRandom(),
-                net.minecraft.block.Block.NOTIFY_ALL
+                Block.NOTIFY_ALL
         );
 
         if (!placed) {
             Gravis.LOGGER.warn(
-                    "Wasteland hut: could not place {} at {} {} {}",
+                    "Wasteland hut: could not place {} for {} at {} {} {}",
                     id,
-                    x,
-                    y,
-                    z
+                    spec.owner,
+                    origin.getX(),
+                    origin.getY(),
+                    origin.getZ()
             );
-            finish();
+            state.placed = true;
             return;
         }
 
-        stock(world, template, origin);
-
         Vec3i size = template.getSize();
-
-        Gravis.LOGGER.info(
-                "Wasteland hut: placed {} at {} {} {} ({}x{}x{})",
-                id,
-                x,
-                y,
-                z,
-                size.getX(),
-                size.getY(),
-                size.getZ()
+        BlockPos lodestone = origin.add(
+                size.getX() / 2,
+                -3,
+                size.getZ() / 2
         );
 
-        finish();
+        int lodestoneY = Math.max(
+                world.getBottomY() + 1,
+                Math.min(world.getTopYInclusive() - 1, lodestone.getY())
+        );
+
+        if (lodestoneY != lodestone.getY()) {
+            lodestone = new BlockPos(
+                    lodestone.getX(),
+                    lodestoneY,
+                    lodestone.getZ()
+            );
+        }
+
+        /*
+         * A real lodestone block, not only a bound compass: the vanilla
+         * component re-checks the point-of-interest every tick and clears
+         * a target that has no lodestone behind it. Placed under the
+         * floor so it is out of the walking area and hard to break by
+         * accident.
+         */
+        world.setBlockState(
+                lodestone,
+                Blocks.LODESTONE.getDefaultState(),
+                Block.NOTIFY_ALL
+        );
+
+        stock(world, template, origin, spec.amethyst);
+
+        state.placed = true;
+        state.specX = spec.x;
+        state.specZ = spec.z;
+        state.specWasteland = spec.wasteland;
+        state.specAmethyst = spec.amethyst;
+        state.x = origin.getX();
+        state.y = origin.getY();
+        state.z = origin.getZ();
+        state.lodestoneX = lodestone.getX();
+        state.lodestoneY = lodestone.getY();
+        state.lodestoneZ = lodestone.getZ();
+        state.compassGiven = false;
+
+        Gravis.LOGGER.info(
+                "Wasteland hut: placed {} for {} at {} {} {} ({}x{}x{}), "
+                        + "lodestone at {} {} {}",
+                id,
+                spec.owner,
+                origin.getX(),
+                origin.getY(),
+                origin.getZ(),
+                size.getX(),
+                size.getY(),
+                size.getZ(),
+                lodestone.getX(),
+                lodestone.getY(),
+                lodestone.getZ()
+        );
     }
+
+    /** The deep Wasteland surface, the same height the owner spawns at. */
+    private static BlockPos deepOrigin(ServerWorld world, int x, int z) {
+        return new BlockPos(
+                x,
+                (int) Math.floor(Wasteland.terrainY(world, x, z)),
+                z
+        );
+    }
+
+    /**
+     * The surface height at the nearest dry land. Biome sampling is cheap
+     * and does not generate chunks, so the ocean hunt happens before the
+     * one chunk that actually has to be built.
+     */
+    private static BlockPos surfaceOrigin(ServerWorld world, int x, int z) {
+        BlockPos land = findLand(world, x, z);
+
+        int foundX = land == null ? x : land.getX();
+        int foundZ = land == null ? z : land.getZ();
+
+        if (foundX != x || foundZ != z) {
+            Gravis.LOGGER.info(
+                    "Wasteland hut: {} {} is water; using dry land at {} {}",
+                    x,
+                    z,
+                    foundX,
+                    foundZ
+            );
+        }
+
+        /*
+         * The heightmap is only real once the chunk exists. The biome
+         * hunt runs on the noise source and generates nothing, so this is
+         * the one chunk the hut needs anyway.
+         */
+        world.getChunk(foundX >> 4, foundZ >> 4);
+
+        int top = world.getTopY(
+                Heightmap.Type.MOTION_BLOCKING_NO_LEAVES,
+                foundX,
+                foundZ
+        );
+
+        return new BlockPos(foundX, top, foundZ);
+    }
+
+    /**
+     * Walks rings around the requested point and returns the first column
+     * whose sea-level biome is neither ocean nor river.
+     */
+    private static BlockPos findLand(ServerWorld world, int startX, int startZ) {
+        int sea = world.getSeaLevel();
+
+        for (int radius = 0;
+                radius <= LAND_SEARCH_RADIUS;
+                radius += LAND_SEARCH_STEP) {
+            int points = radius == 0
+                    ? 1
+                    : Math.max(8, (int) Math.round(
+                            2.0D * Math.PI * radius / LAND_SEARCH_STEP
+                    ));
+
+            for (int i = 0; i < points; i++) {
+                double angle = 2.0D * Math.PI * i / points;
+                int x = startX + (int) Math.round(Math.cos(angle) * radius);
+                int z = startZ + (int) Math.round(Math.sin(angle) * radius);
+
+                RegistryEntry<Biome> biome = world.getGeneratorStoredBiome(
+                        x >> 2,
+                        sea >> 2,
+                        z >> 2
+                );
+
+                if (biome != null
+                        && !biome.isIn(BiomeTags.IS_OCEAN)
+                        && !biome.isIn(BiomeTags.IS_RIVER)) {
+                    return new BlockPos(x, 0, z);
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Clears the hut's box and grows a small dirt foundation where the
+     * column is water or air, so a hut that lands on a coast does not
+     * float half over the sea.
+     */
+    private static void clearFootprint(
+            ServerWorld world,
+            StructureTemplate template,
+            BlockPos origin
+    ) {
+        Vec3i size = template.getSize();
+        int margin = 2;
+        BlockPos.Mutable pos = new BlockPos.Mutable();
+
+        for (int dx = -margin; dx < size.getX() + margin; dx++) {
+            for (int dz = -margin; dz < size.getZ() + margin; dz++) {
+                int x = origin.getX() + dx;
+                int z = origin.getZ() + dz;
+
+                for (int dy = 0; dy < size.getY() + 8; dy++) {
+                    pos.set(x, origin.getY() + dy, z);
+                    world.setBlockState(
+                            pos,
+                            Blocks.AIR.getDefaultState(),
+                            Block.NOTIFY_ALL
+                    );
+                }
+
+                for (int dy = 1; dy <= 4; dy++) {
+                    pos.set(x, origin.getY() - dy, z);
+                    BlockState state = world.getBlockState(pos);
+
+                    if (state.isAir() || !state.getFluidState().isEmpty()) {
+                        world.setBlockState(
+                                pos,
+                                Blocks.DIRT.getDefaultState(),
+                                Block.NOTIFY_ALL
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /* ---------------------------------------------------------------- */
+    /* Loot                                                             */
+    /* ---------------------------------------------------------------- */
 
     /**
      * Finds every chest and barrel in the placed box and gives it a loot
@@ -202,7 +490,8 @@ public final class WastelandStructures {
     private static void stock(
             ServerWorld world,
             StructureTemplate template,
-            BlockPos origin
+            BlockPos origin,
+            boolean amethyst
     ) {
         Vec3i size = template.getSize();
 
@@ -234,6 +523,18 @@ public final class WastelandStructures {
         barrels.sort(order);
 
         stock(world, chests, 0, GEAR);
+
+        if (amethyst && !chests.isEmpty()
+                && world.getBlockEntity(chests.get(0))
+                instanceof Inventory inventory
+                && inventory.getStack(0).isEmpty()) {
+            /*
+             * A real stack, not an extra loot pool: the loot table only
+             * fills free slots, so the shard survives the first open.
+             */
+            inventory.setStack(0, new ItemStack(Items.AMETHYST_SHARD));
+        }
+
         stock(world, chests, 1, VALUABLES);
         stock(world, chests, 2, FOOD);
 
@@ -268,10 +569,154 @@ public final class WastelandStructures {
         );
     }
 
-    private static void finish() {
-        hutPlaced = true;
-        delay = 0;
-        save();
+    /* ---------------------------------------------------------------- */
+    /* Compasses                                                        */
+    /* ---------------------------------------------------------------- */
+
+    private static void grantCompasses(MinecraftServer server) {
+        for (ServerPlayerEntity player
+                : server.getPlayerManager().getPlayerList()) {
+            HutState state = hutFor(player);
+
+            if (state == null || !state.placed) {
+                continue;
+            }
+
+            if (state.compassGiven) {
+                continue;
+            }
+
+            if (!hasCompass(player, state)) {
+                ItemStack compass = compass(state);
+
+                if (!player.getInventory().insertStack(compass)) {
+                    player.dropItem(compass, false);
+                }
+
+                player.sendMessage(
+                        Text.literal(
+                                "A compass to " + state.owner
+                                        + "'s hut settles in your pack."
+                        ).formatted(Formatting.AQUA),
+                        false
+                );
+            }
+
+            state.compassGiven = true;
+            save();
+        }
+    }
+
+    /** The hut owned by this player, or {@code null}. */
+    private static HutState hutFor(ServerPlayerEntity player) {
+        String name = player.getGameProfile().name();
+
+        if (name == null) {
+            return null;
+        }
+
+        return HUTS.get(key(name));
+    }
+
+    private static boolean hasCompass(
+            ServerPlayerEntity player,
+            HutState state
+    ) {
+        GlobalPos target = target(state);
+
+        for (int slot = 0; slot < player.getInventory().size(); slot++) {
+            ItemStack stack = player.getInventory().getStack(slot);
+
+            if (!stack.isOf(Items.COMPASS)) {
+                continue;
+            }
+
+            LodestoneTrackerComponent tracker = stack.get(
+                    DataComponentTypes.LODESTONE_TRACKER
+            );
+
+            if (tracker != null
+                    && tracker.target().filter(target::equals).isPresent()) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static ItemStack compass(HutState state) {
+        ItemStack stack = new ItemStack(Items.COMPASS);
+
+        stack.set(
+                DataComponentTypes.LODESTONE_TRACKER,
+                new LodestoneTrackerComponent(
+                        Optional.of(target(state)),
+                        true
+                )
+        );
+
+        stack.set(
+                DataComponentTypes.CUSTOM_NAME,
+                Text.literal("Compass to " + state.owner + "'s Hut")
+                        .formatted(Formatting.AQUA)
+        );
+
+        return stack;
+    }
+
+    private static GlobalPos target(HutState state) {
+        return GlobalPos.create(
+                World.OVERWORLD,
+                new BlockPos(
+                        state.lodestoneX,
+                        state.lodestoneY,
+                        state.lodestoneZ
+                )
+        );
+    }
+
+    /* ---------------------------------------------------------------- */
+    /* Storage                                                          */
+    /* ---------------------------------------------------------------- */
+
+    private static List<GravisConfig.Hut> huts() {
+        List<GravisConfig.Hut> list = Gravis.CONFIG.wastelandHuts;
+
+        return list == null ? List.of() : list;
+    }
+
+    private static HutState stateFor(GravisConfig.Hut spec) {
+        String key = key(spec.owner);
+        HutState state = HUTS.get(key);
+
+        if (state == null) {
+            state = new HutState();
+            state.owner = spec.owner;
+            HUTS.put(key, state);
+        }
+
+        return state;
+    }
+
+    private static String key(String owner) {
+        return owner == null ? "" : owner.toLowerCase(Locale.ROOT);
+    }
+
+    private static Data read() {
+        if (file == null || !Files.exists(file)) {
+            return null;
+        }
+
+        try (Reader reader = Files.newBufferedReader(file)) {
+            return GSON.fromJson(reader, Data.class);
+        } catch (Exception exception) {
+            Gravis.LOGGER.error(
+                    "Could not read {}; the huts are placed again.",
+                    file,
+                    exception
+            );
+            return null;
+        }
     }
 
     private static void save() {
@@ -280,7 +725,7 @@ public final class WastelandStructures {
         }
 
         Data data = new Data();
-        data.hutPlaced = hutPlaced;
+        data.huts = new ArrayList<>(HUTS.values());
 
         try {
             Files.createDirectories(file.getParent());
@@ -294,6 +739,26 @@ public final class WastelandStructures {
     }
 
     private static final class Data {
-        boolean hutPlaced;
+        List<HutState> huts;
+    }
+
+    private static final class HutState {
+        String owner;
+        boolean placed;
+
+        int specX;
+        int specZ;
+        boolean specWasteland;
+        boolean specAmethyst;
+
+        int x;
+        int y;
+        int z;
+
+        int lodestoneX;
+        int lodestoneY;
+        int lodestoneZ;
+
+        boolean compassGiven;
     }
 }

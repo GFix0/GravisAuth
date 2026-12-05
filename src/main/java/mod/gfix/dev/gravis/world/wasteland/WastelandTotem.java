@@ -31,7 +31,7 @@ import net.minecraft.util.Rarity;
  * consumes the totem and there is no hook between "found it" and
  * "decremented the stack". A plain item plus
  * {@link ServerPlayerEvents#ALLOW_DEATH} gives the owner a totem that
- * survives the pop and only goes on a ten-minute cooldown.
+ * survives the pop and only goes on a three-minute cooldown.
  *
  * <p>Death is also the one moment the inventory is scattered, so the
  * owner's totem is lifted out before {@code PlayerInventory#dropAll}
@@ -61,8 +61,8 @@ public final class WastelandTotem {
             "curse_of_wasteland"
     );
 
-    private static final int COOLDOWN_TICKS = 20 * 60 * 10;
-    private static final long COOLDOWN_MILLIS = 10L * 60L * 1000L;
+    private static final int COOLDOWN_TICKS = 20 * 60 * 3;
+    private static final long COOLDOWN_MILLIS = 3L * 60L * 1000L;
 
     private WastelandTotem() {
     }
@@ -201,7 +201,7 @@ public final class WastelandTotem {
      * The cooldown lives in the wasteland store, not only in the
      * transient cooldown manager: the manager is not saved and the totem
      * stack is rebuilt when it is handed back after a death, so either
-     * one alone would reset the ten minutes.
+     * one alone would reset the three minutes.
      */
     private static boolean onCooldown(ServerPlayerEntity player) {
         return System.currentTimeMillis() < Wasteland.totemCooldownUntil(
