@@ -161,6 +161,17 @@ public class Gravis implements ModInitializer {
          */
         GravisNetworking.initializeTypes();
 
+        /*
+         * Static registries must exist on both sides. The server sends
+         * its registry to the client during the configuration phase, and
+         * Fabric drops the connection when the client is missing an
+         * entry ("Received a registry entry that is unknown to this
+         * client"). These two are the mod's only static entries; the
+         * worldgen data itself lives in the nested server-only mod.
+         */
+        WastelandFeatures.initialize();
+        WastelandTotem.register();
+
         if (!dedicated) {
             LOGGER.info(
                     "Gravis: client install, server features stay off."
@@ -201,11 +212,10 @@ public class Gravis implements ModInitializer {
         EndGate.initialize();
 
         /*
-         * Feature types must exist before the server builds the world.
-         * The data pack they belong to lives in the nested server-only
-         * jar, so a client never sees it.
+         * The feature type is registered above, on both sides, so the
+         * client's registry matches the server's. The data pack that
+         * uses it lives in the nested server-only jar.
          */
-        WastelandFeatures.initialize();
         Wasteland.initialize();
         WastelandTotem.initialize();
         WastelandCaches.initialize();

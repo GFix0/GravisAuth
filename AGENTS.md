@@ -289,6 +289,15 @@ share behaviour:
 - The worldgen mixins check `isDedicatedServer()` at the injection head.
   Do not gate them on `CONFIG.enabled`: the data pack loads on any
   dedicated server, so the biome hook must run there too.
+- **Static registries are the exception to the gate.** The totem item
+  (`WastelandTotem.TOTEM`) and the spike feature (`WastelandFeatures`)
+  are `Registry.register` entries: the server sends its static registries
+  to the client during the configuration phase, and Fabric drops the
+  connection with `Registry remapping failed!` when the client is missing
+  one. `Gravis.onInitialize` calls `WastelandFeatures.initialize()` and
+  `WastelandTotem.register()` before the `isDedicatedServer()` return;
+  only the event hooks stay behind the gate. Never move a
+  `Registry.register` behind it.
 
 ## Testing
 

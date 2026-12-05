@@ -72,6 +72,20 @@ public final class WastelandTotem {
         ServerTickEvents.END_WORLD_TICK.register(WastelandTotem::tick);
     }
 
+    /**
+     * Loads this class on the client as well, which runs the static
+     * {@link #TOTEM} registration above.
+     *
+     * <p>The item is a static registry entry: the server sends its
+     * registry to the client during the configuration phase, and Fabric
+     * disconnects a client that is missing an entry before Gravis can
+     * send its challenge. The event hooks stay in {@link #initialize()},
+     * which only a dedicated server calls.
+     */
+    public static void register() {
+        // The static TOTEM field does the work.
+    }
+
     /* ---------------------------------------------------------------- */
     /* The item                                                         */
     /* ---------------------------------------------------------------- */
