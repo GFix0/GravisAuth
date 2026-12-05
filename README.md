@@ -416,8 +416,9 @@ without Frost Walker and without the amethyst trim, sword/axe/pickaxe/
 shovel/hoe, two tridents — Loyalty 3 and Riptide 3 —, black shield,
 netherite spear, elytra with Unbreaking 3 + Mending), second
 `wasteland_hut_valuables` (diamonds 64-128, netherite, 128-192 golden
-apples, ender pearls, always 4 shulkers, 10-16 netherite upgrade
-templates, 12 eyes of ender), third `wasteland_hut_food` (3 stacks golden
+apples, 80 ender pearls (5 stacks of 16), always 4 shulkers, 10-16
+netherite upgrade templates, 12 eyes of ender), third
+`wasteland_hut_food` (3 stacks golden
 carrots, 9 stacks bottles o' enchanting), every other chest
 `wasteland_hut_supplies` (256-320 cobwebs), first barrel
 `wasteland_hut_barrel` (mace Density V + Wind Burst II, mace Breach IV,

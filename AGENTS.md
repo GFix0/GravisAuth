@@ -249,9 +249,10 @@ chestplate in 1.5.4. Verified with `/loot insert` on dev (1.5.7): gear has
 (Loyalty 3 and Riptide 3, both unbreaking 3 + mending), black shield,
 netherite spear and an elytra with unbreaking 3 + mending; the sword and
 both maces carry fire aspect 2; valuables add 128-192 golden apples,
-always 4 shulkers, 10-16 netherite upgrade templates and exactly 12 eyes
-of ender; supplies add 256-320 cobwebs (4-5 stacks); the barrel has both
-maces, 640 breeze rods and 3 stacks of flight-duration-3 fireworks.
+always 4 shulkers, 10-16 netherite upgrade templates, exactly 12 eyes
+of ender and 80 ender pearls (5 stacks of 16); supplies add 256-320
+cobwebs (4-5 stacks); the barrel has both maces, 640 breeze rods and
+3 stacks of flight-duration-3 fireworks.
 
 ## In-game reports
 
@@ -406,6 +407,8 @@ share behaviour:
 
 ## Current state (2026-12-05)
 
+- **1.5.9** valuables: 80 ender pearls (5 stacks of 16), up from a
+  16-32 roll. Ender pearls stack to 16, so 5 stacks is 80, not 320.
 - **1.5.8** moves the hut defaults from ~30k to ~10k from spawn:
   `GFix0` -9200 / 4200 (deep Wasteland), `polkso` 9700 / 2100,
   `KzRomaKz` -2500 / -9700, `15TACOS15` 1000 / 10100. The live
