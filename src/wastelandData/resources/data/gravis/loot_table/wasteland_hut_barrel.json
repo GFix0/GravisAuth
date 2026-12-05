@@ -13,6 +13,7 @@
               "enchantments": {
                 "minecraft:density": 5,
                 "minecraft:wind_burst": 2,
+                "minecraft:fire_aspect": 2,
                 "minecraft:unbreaking": 3,
                 "minecraft:mending": 1
               },
@@ -33,6 +34,7 @@
               "function": "minecraft:set_enchantments",
               "enchantments": {
                 "minecraft:breach": 4,
+                "minecraft:fire_aspect": 2,
                 "minecraft:unbreaking": 3,
                 "minecraft:mending": 1
               },

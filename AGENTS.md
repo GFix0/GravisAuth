@@ -175,6 +175,11 @@ the eye, which used to stop on grass or water at the shooter's feet).
 - If a future season is wiped anyway, dropping `min_y` from -576 (the
   Wasteland body ends around -485) to about -448 removes 128 blocks of
   column with no visible change.
+- The y-cut prototype (branch `ycut-dev`, `1.5.1-dev`) was tested and is
+  not a win: the `getChunkBlocking` on the server thread was a scheduled
+  function, not worldgen, and the `range_choice` per-cell sampling costs
+  more than the skipped surface noise. Do not ship it; the separate
+  Wasteland dimension remains the structural fix.
 
 ## Wasteland caches
 
@@ -208,8 +213,13 @@ flag is `hutPlaced` in `gravis-structures.json`.
 
 Loot tables are in `src/wastelandData/resources/data/gravis/loot_table/`
 and use `set_enchantments`, `set_components` (`base_color: black` for the
-shield) and `set_count`. Verified with `/loot insert` on dev: gear has all
-11 pieces with the exact levels, barrel has both maces and 640 breeze rods.
+shield, the amethyst Eye trim on the chestplate) and `set_count`. Verified
+with `/loot insert` on dev (1.5.2): gear has 12 pieces including the
+netherite spear (sharpness 5, lunge 3, fire aspect 2, knockback 2,
+looting 3, unbreaking 3, mending); the sword and both maces carry fire
+aspect 2; valuables add 10-16 netherite upgrade templates and exactly 12
+eyes of ender; supplies add 256-320 cobwebs (4-5 stacks); the barrel has
+both maces and 640 breeze rods.
 
 ## In-game reports
 
@@ -345,14 +355,20 @@ share behaviour:
 
 ## Current state (2026-12-05)
 
-- **1.4.5** is the build in `/opt/minecraft/mods` and on the site:
-  silk-touch pickaxe, amethyst Eye trim and pale oak supplies in the hut.
-- **1.5.0** is local, not deployed: the unique-perk registry with the
-  15TACOS15 `flight` + `teleport` preset. `health` is ready but
-  unassigned. Test on dev before shipping.
-- Season 2 world is live with player inventories, echests,
-  stats, advancements and positions carried over; the Wasteland hut is
-  placed at -27657/-397/12657 with role-based loot.
+- **1.5.2** (this build): the hut loot adds the netherite spear (sharpness
+  5, lunge 3, fire aspect 2, knockback 2, looting 3, unbreaking 3,
+  mending), fire aspect 2 on the sword and both maces, 10-16 netherite
+  upgrade templates and exactly 12 eyes of ender in valuables, and
+  256-320 cobwebs in supplies. Built and dev-verified with `/loot insert`.
+- **1.5.1** fixes the client static registry: the totem item and the
+  spike feature are registered on both sides before the dedicated-server
+  gate, so a 1.5.1 client no longer fails `Registry remapping failed!`.
+- **1.5.0** adds the per-player perk registry (`config/gravis-perks.json`,
+  `/perks`, flight/teleport/health) with the 15TACOS15 preset.
+- The world was wiped on 2026-12-05: the old world is
+  `world-season2-20261205`, and the new world uses the 960-high Wasteland
+  with the hut at -27657/-397/12657 and role-based loot.
+- The y-cut prototype on `ycut-dev` is not shipped (tested, slower).
 - 1.4.x added: `/strike info` + sky beam + charge sound, Wasteland caches
   with the Ascender, the hut structure with loot tables, in-game `/report`
   into site tickets, client/server split (client has no server code and no
