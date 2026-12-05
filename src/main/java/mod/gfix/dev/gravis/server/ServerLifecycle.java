@@ -51,7 +51,8 @@ public final class ServerLifecycle {
     private static final int RESTART_EXIT_CODE = 75;
 
     /** How long the exit thread waits for the world to be saved. */
-    private static final long SHUTDOWN_TIMEOUT_MS = TimeUnit.MINUTES.toMillis(5);
+    private static final long SHUTDOWN_TIMEOUT_MS =
+            TimeUnit.SECONDS.toMillis(60);
 
     private static volatile boolean stopping;
 
@@ -177,8 +178,14 @@ public final class ServerLifecycle {
 
     /**
      * Keeps the process alive until the server thread has finished saving,
-     * then exits non-zero. {@code System.exit} still runs the shutdown
-     * hooks, so LuckPerms and the rest of the mods flush their state.
+     * then exits non-zero with {@link Runtime#halt(int)}.
+     *
+     * <p>{@code halt} is deliberate. {@code System.exit} enters the
+     * shutdown hooks, and spark's hook hangs the JVM after a clean stop:
+     * the process ended with status 0, so {@code Restart=on-failure} did
+     * not bring the server back and {@code scripts/restart.sh} timed out.
+     * The world is already saved by {@code server.stop(false)}; the halt
+     * only sets the status and skips the hook that hangs.
      */
     private static void armRestartExit() {
         Thread serverThread = Thread.currentThread();
@@ -191,12 +198,12 @@ public final class ServerLifecycle {
             }
 
             Gravis.LOGGER.info(
-                    "Gravis: restart, exiting with {} so systemd starts "
+                    "Gravis: restart, halting with {} so systemd starts "
                             + "the server again.",
                     RESTART_EXIT_CODE
             );
 
-            System.exit(RESTART_EXIT_CODE);
+            Runtime.getRuntime().halt(RESTART_EXIT_CODE);
         }, "gravis-restart-exit");
 
         watchdog.setDaemon(false);

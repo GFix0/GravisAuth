@@ -328,6 +328,8 @@ share behaviour:
 - Prod: 2 vCPU, 12 GB RAM, 8 GB heap, port `25500`, RCON `25501`,
   `online-mode=false`. Use `scripts/stop.sh` / `scripts/restart.sh`
   (they warn players with the 10-second "Server Restart..." title).
+  `restart.sh` needs no sudo while the server is running; its start
+  path (the unit inactive after a wipe) still needs root.
 - 1.3.0 deploy needs a **fresh season** (worldgen is in `level.dat`), the
   new jar, and deleting `gravis-wasteland.json` and `gravis-strike.json`;
   grant `gravis.wasteland.owner` to GFix0 (strike rods are name-locked to
@@ -355,6 +357,11 @@ share behaviour:
 
 ## Current state (2026-12-05)
 
+- **1.5.3** fixes the RCON restart exit: `Runtime.halt(75)` in the
+  restart watchdog instead of `System.exit(75)`, so spark's shutdown
+  hook can no longer leave the process at status 0. `Restart=on-failure`
+  now brings the unit back, and `scripts/restart.sh` works without sudo
+  while the server is running.
 - **1.5.2** (this build): the hut loot adds the netherite spear (sharpness
   5, lunge 3, fire aspect 2, knockback 2, looting 3, unbreaking 3,
   mending), fire aspect 2 on the sword and both maces, 10-16 netherite
