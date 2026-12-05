@@ -219,11 +219,14 @@ sorted by x, y, z and get: 1st chest `wasteland_hut_gear`, 2nd
 `wasteland_hut_valuables`, 3rd `wasteland_hut_food`, rest
 `wasteland_hut_supplies`, 1st barrel `wasteland_hut_barrel`. Each gets
 `setLootTable(key, random.nextLong())` so it rolls on first open.
-`amethyst: true` (only `GFix0` by default) puts one `minecraft:amethyst_shard`
-in slot 0 of the gear chest; the loot table only fills free slots, so the
-shard survives the first open. State is a per-owner list in
-`gravis-structures.json` (position, lodestone position, `compassGiven`);
-delete the file with the world to place the huts again.
+`amethyst: true` (only `GFix0` by default) materialises that chest's gear
+roll at placement and puts one `minecraft:amethyst_shard` in the first
+free slot. The roll is explicit because `getStack`/`setStack`/`isEmpty`
+on a lootable container call `generateLoot` themselves; the first 1.5.4
+cut checked slot 0, which rolled the whole chest and left the shard out.
+A container that is never opened keeps its table, as before. State is a
+per-owner list in `gravis-structures.json` (position, lodestone position,
+`compassGiven`); delete the file with the world to place the huts again.
 
 Each hut gets a hidden `minecraft:lodestone` three blocks under its
 centre (`origin + size/2, -3`). The vanilla `LodestoneTrackerComponent`
@@ -381,7 +384,10 @@ share behaviour:
 
 ## Current state (2026-12-05)
 
-- **1.5.4** (this build): four player huts (`wastelandHuts`) at ~30k
+- **1.5.5** fixes the owner's amethyst: the 1.5.4 cut checked the gear
+  chest slot with `getStack`, which generated the whole roll and left the
+  shard out. The roll is now explicit and the shard goes into a free slot.
+- **1.5.4**: four player huts (`wastelandHuts`) at ~30k
   blocks, one per owner; the three non-owner huts are on the normal
   Overworld surface on the nearest dry land, the owner's stays in the deep
   Wasteland. Each hut gets a hidden lodestone under its centre and each

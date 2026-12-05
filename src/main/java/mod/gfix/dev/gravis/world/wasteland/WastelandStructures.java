@@ -13,7 +13,6 @@ import net.minecraft.block.entity.BarrelBlockEntity;
 import net.minecraft.block.entity.ChestBlockEntity;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.LodestoneTrackerComponent;
-import net.minecraft.inventory.Inventory;
 import net.minecraft.inventory.LootableInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
@@ -524,15 +523,8 @@ public final class WastelandStructures {
 
         stock(world, chests, 0, GEAR);
 
-        if (amethyst && !chests.isEmpty()
-                && world.getBlockEntity(chests.get(0))
-                instanceof Inventory inventory
-                && inventory.getStack(0).isEmpty()) {
-            /*
-             * A real stack, not an extra loot pool: the loot table only
-             * fills free slots, so the shard survives the first open.
-             */
-            inventory.setStack(0, new ItemStack(Items.AMETHYST_SHARD));
+        if (amethyst && !chests.isEmpty()) {
+            addAmethyst(world, chests.get(0));
         }
 
         stock(world, chests, 1, VALUABLES);
@@ -543,6 +535,40 @@ public final class WastelandStructures {
         }
 
         stock(world, barrels, 0, BARREL);
+    }
+
+    /**
+     * Puts one amethyst shard into the first free slot of the gear chest.
+     *
+     * <p>{@code getStack}, {@code setStack}, {@code isEmpty} and
+     * {@code removeStack} on a lootable container all call
+     * {@code generateLoot} first. Checking the slot before rolling would
+     * therefore materialise the gear and then fill every slot, leaving no
+     * room for the shard. The roll is made explicit here and the shard
+     * goes into a genuinely free slot.
+     */
+    private static void addAmethyst(ServerWorld world, BlockPos pos) {
+        if (!(world.getBlockEntity(pos)
+                instanceof LootableInventory lootable)) {
+            return;
+        }
+
+        lootable.generateLoot(null);
+
+        for (int slot = 0; slot < lootable.size(); slot++) {
+            if (lootable.getStack(slot).isEmpty()) {
+                lootable.setStack(
+                        slot,
+                        new ItemStack(Items.AMETHYST_SHARD)
+                );
+                return;
+            }
+        }
+
+        Gravis.LOGGER.warn(
+                "Wasteland hut: no free slot for the amethyst at {}",
+                pos
+        );
     }
 
     private static void stock(
