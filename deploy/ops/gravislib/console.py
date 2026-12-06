@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 import socket
+import time
 
 from . import rcon
 from .paths import DEFAULT_CONSOLE_LINES, MAX_CONSOLE_COMMAND, MAX_CONSOLE_LINES
@@ -93,9 +94,23 @@ def send(paths: Paths = PATHS, command: str = "") -> dict:
 
     response = _request(paths, {"op": "write", "command": text}, timeout=5.0)
     if response and response.get("ok"):
+        output = ""
+        status = _request(paths, {"op": "status"}, timeout=3.0)
+        if status and status.get("ok"):
+            cursor = (status.get("data") or {}).get("cursor")
+            if cursor is not None:
+                time.sleep(0.4)
+                new = _request(
+                    paths,
+                    {"op": "read", "lines": 200, "since": cursor},
+                    timeout=3.0,
+                )
+                if new and new.get("ok"):
+                    lines = (new.get("data") or {}).get("lines") or []
+                    output = "\n".join(lines)[-8000:]
         return {
             "command": text,
-            "output": "",
+            "output": output,
             "transport": "supervisor",
             "wrote": True,
         }
