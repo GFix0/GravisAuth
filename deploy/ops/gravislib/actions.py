@@ -386,6 +386,13 @@ def backup_delete(data, paths: Paths = PATHS, source="api"):
     )
 
 
+def _chunky_run(func, *args):
+    try:
+        return func(*args)
+    except rcon.RconError as exc:
+        raise unavailable("the server console is not answering: %s" % exc) from exc
+
+
 def chunky_start(data, paths: Paths = PATHS, source="api"):
     radius = _as_int(data, "radius", 10000, 0, 100_000)
     center = data.get("center", [0, 0])
@@ -401,7 +408,7 @@ def chunky_start(data, paths: Paths = PATHS, source="api"):
     if systemd.is_active() != "active":
         raise unavailable("the server must be running to pregenerate")
 
-    output = chunky.start(radius, center, paths)
+    output = _chunky_run(chunky.start, radius, center, paths)
     state = state_mod.load(paths)
     state["chunky"]["radius"] = radius
     state["chunky"]["center"] = center
@@ -421,19 +428,19 @@ def chunky_status(data=None, paths: Paths = PATHS, source="api"):
 
 
 def chunky_pause(data=None, paths: Paths = PATHS, source="api"):
-    output = chunky.pause(paths)
+    output = _chunky_run(chunky.pause, paths)
     _mark_chunky(paths, paused=True)
     return {"output": output, "status": chunky.status(paths)}
 
 
 def chunky_resume(data=None, paths: Paths = PATHS, source="api"):
-    output = chunky.resume(paths)
+    output = _chunky_run(chunky.resume, paths)
     _mark_chunky(paths, task="running")
     return {"output": output, "status": chunky.status(paths)}
 
 
 def chunky_cancel(data=None, paths: Paths = PATHS, source="api"):
-    output = chunky.cancel(paths)
+    output = _chunky_run(chunky.cancel, paths)
     _mark_chunky(paths, task=None)
     return {"output": output, "status": chunky.status(paths)}
 
