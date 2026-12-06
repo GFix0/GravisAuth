@@ -480,7 +480,9 @@ def wipe(data, paths: Paths = PATHS, source="api"):
 
     if systemd.is_active() == "active":
         systemd.stop()
-        systemd.wait_inactive()
+        remaining = systemd.wait_inactive()
+        if remaining == "active":
+            raise failed("the server did not stop; the wipe is aborted")
 
     archive = backups.create(paths, state, "pre-wipe")
 
