@@ -275,7 +275,9 @@ class Supervisor:
                     since = int(since)
                 except (TypeError, ValueError):
                     since = None
-            return {"ok": True, "data": self.ring.read(since, lines)}
+            data = self.ring.read(since, lines)
+            data["running"] = self.child is not None and self.child.poll() is None
+            return {"ok": True, "data": data}
 
         if op == "write":
             command = str(request.get("command") or "").strip()
@@ -287,6 +289,7 @@ class Supervisor:
             if head == "restart":
                 self.restart_requested = True
             if head == "stop":
+                self.restart_requested = False
                 self.stopping.set()
             if not self._write_master(command + "\n"):
                 return {"ok": False, "error": "console is closed"}
@@ -322,6 +325,15 @@ class Supervisor:
             pass
 
     def run(self) -> int:
+        def on_signal(signum, frame):  # noqa: ARG001
+            # An explicit stop wins over a pending restart.
+            self.restart_requested = False
+            self.stopping.set()
+            self._write_master("stop\n")
+
+        signal.signal(signal.SIGTERM, on_signal)
+        signal.signal(signal.SIGINT, on_signal)
+
         master, slave = pty.openpty()
         self.master = master
         self.child = subprocess.Popen(
@@ -338,24 +350,21 @@ class Supervisor:
 
         threading.Thread(target=self._serve_socket, daemon=True).start()
 
-        def on_signal(signum, frame):  # noqa: ARG001
-            self.stopping.set()
-            self._write_master("stop\n")
-
-        signal.signal(signal.SIGTERM, on_signal)
-        signal.signal(signal.SIGINT, on_signal)
-
-        deadline = None
+        term_deadline = None
+        kill_sent = False
         while True:
-            if self.stopping.is_set() and deadline is None:
-                deadline = time.time() + 60
-            if deadline is not None and time.time() > deadline:
-                try:
-                    self.child.terminate()
-                except OSError:
-                    pass
-                deadline = time.time() + 15
-                if time.time() > deadline:
+            if self.stopping.is_set():
+                now = time.time()
+                if term_deadline is None:
+                    term_deadline = now + 60
+                elif not kill_sent and now > term_deadline:
+                    try:
+                        self.child.terminate()
+                    except OSError:
+                        pass
+                    kill_sent = True
+                    term_deadline = now + 15
+                elif kill_sent and now > term_deadline:
                     try:
                         self.child.kill()
                     except OSError:

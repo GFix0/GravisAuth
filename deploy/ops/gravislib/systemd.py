@@ -70,11 +70,14 @@ def restart(unit: str = MINECRAFT_UNIT, timeout: int = 180):
     return _unit_action("restart", unit, timeout)
 
 
+ACTIVE_STATES = ("active", "activating", "deactivating", "reloading")
+
+
 def wait_inactive(unit: str = MINECRAFT_UNIT, seconds: int = 120) -> str:
     import time
 
     deadline = time.time() + seconds
-    while time.time() < deadline and is_active(unit) == "active":
+    while time.time() < deadline and is_active(unit) in ACTIVE_STATES:
         time.sleep(1)
     return is_active(unit)
 

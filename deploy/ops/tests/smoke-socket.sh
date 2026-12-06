@@ -38,6 +38,12 @@ done
     exit 1
 }
 
+echo "--- second daemon is refused"
+if python3 gravisd >/dev/null 2>&1; then
+    echo "a second gravisd started" >&2
+    exit 1
+fi
+
 echo "--- status"
 python3 gravisctl status
 

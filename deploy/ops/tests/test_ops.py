@@ -289,6 +289,27 @@ class GuardTests(unittest.TestCase):
                     actions.wipe({"confirm": "WIPE", "backup": True}, paths)
             self.assertIn("RCON", str(ctx.exception))
 
+    def test_wipe_rolls_the_world_back_when_start_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = make_paths(Path(tmp))
+            archive = {"file": str(paths.world_backups / "pre-wipe.tar.gz")}
+
+            with mock.patch("gravislib.systemd.is_active",
+                            return_value="inactive"), \
+                 mock.patch.object(actions.chunky, "status",
+                                   return_value={"running": False,
+                                                 "progress": None}), \
+                 mock.patch.object(backups, "create", return_value=archive), \
+                 mock.patch.object(actions, "_service_start",
+                                   side_effect=actions.failed("boom")):
+                with self.assertRaises(Exception) as ctx:
+                    actions.wipe({"confirm": "WIPE", "backup": True}, paths)
+
+            self.assertIn("boom", str(ctx.exception))
+            self.assertTrue((paths.world / "level.dat").is_file())
+            self.assertEqual(list(paths.mc.glob("world-old-*")), [])
+            self.assertEqual(state_mod.load(paths)["phase"], "closed")
+
 
 class ActionFlowTests(unittest.TestCase):
     def _rows(self, paths=None, staff=False):
@@ -347,7 +368,8 @@ class ActionFlowTests(unittest.TestCase):
             paths = make_paths(Path(tmp))
             with mock.patch("gravislib.systemd.is_active", return_value="active"), \
                  mock.patch.object(actions, "_countdown"), \
-                 mock.patch.object(actions.systemd, "stop"), \
+                 mock.patch.object(actions.systemd, "stop",
+                                   return_value=mock.Mock(returncode=0)), \
                  mock.patch.object(actions.systemd, "wait_inactive",
                                    return_value="inactive"):
                 result = actions.close({"countdown": 0}, paths)
@@ -364,7 +386,8 @@ class ActionFlowTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             paths = make_paths(Path(tmp))
             with mock.patch("gravislib.systemd.is_active", return_value="active"), \
-                 mock.patch.object(actions.systemd, "restart"), \
+                 mock.patch.object(actions.systemd, "restart",
+                                   return_value=mock.Mock(returncode=0)), \
                  mock.patch.object(actions, "_countdown"), \
                  mock.patch.object(actions, "_wait_rcon", return_value=True), \
                  mock.patch.object(actions.health, "preflight",

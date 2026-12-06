@@ -22,6 +22,7 @@ class ConsoleError(RuntimeError):
 def _request(paths: Paths, payload: dict, timeout: float = 3.0):
     if not paths.console_socket.exists():
         return None
+    deadline = time.time() + timeout
     sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     sock.settimeout(timeout)
     try:
@@ -30,6 +31,10 @@ def _request(paths: Paths, payload: dict, timeout: float = 3.0):
         sock.shutdown(socket.SHUT_WR)
         chunks = []
         while True:
+            remaining = deadline - time.time()
+            if remaining <= 0:
+                break
+            sock.settimeout(remaining)
             chunk = sock.recv(65536)
             if not chunk:
                 break
@@ -45,9 +50,18 @@ def _request(paths: Paths, payload: dict, timeout: float = 3.0):
 
 
 def tail_log(paths: Paths, lines: int) -> list:
+    source = paths.latest_log
+    if paths.console_log.exists():
+        try:
+            if (not source.exists()
+                    or paths.console_log.stat().st_mtime
+                    >= source.stat().st_mtime):
+                source = paths.console_log
+        except OSError:
+            source = paths.latest_log
     try:
-        size = paths.latest_log.stat().st_size
-        with open(paths.latest_log, "rb") as handle:
+        size = source.stat().st_size
+        with open(source, "rb") as handle:
             handle.seek(max(0, size - 400_000))
             text = handle.read().decode("utf-8", "replace")
     except OSError:

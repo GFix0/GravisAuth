@@ -17,12 +17,13 @@ import socketserver
 import struct
 import sys
 import threading
+import time
 import traceback
 from pathlib import Path
 
 from . import actions, audit, site, state as state_mod
 from .errors import ActionError, busy
-from .fsutil import Busy
+from .fsutil import Busy, FileLock
 from .paths import PATHS, Paths
 from .util import die, now_iso
 
@@ -132,29 +133,35 @@ class Jobs:
     def _execute(self, action: str, data: dict, peer_uid):
         try:
             with state_mod.locked(self.paths):
-                result = actions.run(action, data, self.paths, source="api")
-        except ActionError as exc:
-            if action in AUDITED:
-                audit.record(action, False, self.paths, peer_uid, exc)
-            self._stamp(action, False)
-            raise
+                try:
+                    result = actions.run(action, data, self.paths, source="api")
+                except ActionError as exc:
+                    if action in AUDITED:
+                        audit.record(action, False, self.paths, peer_uid, exc)
+                    self._stamp(action, False)
+                    raise
+                except Busy as exc:
+                    if action in AUDITED:
+                        audit.record(action, False, self.paths, peer_uid, exc)
+                    self._stamp(action, False)
+                    raise busy(str(exc)) from exc
+                except Exception as exc:
+                    if action in AUDITED:
+                        audit.record(action, False, self.paths, peer_uid, exc)
+                    self._stamp(action, False)
+                    raise
+
+                self._stamp(action, True)
+                if action in AUDITED:
+                    audit.record(action, True, self.paths, peer_uid)
+                return result
         except Busy as exc:
             if action in AUDITED:
                 audit.record(action, False, self.paths, peer_uid, exc)
-            self._stamp(action, False)
             raise busy(str(exc)) from exc
-        except Exception as exc:
-            if action in AUDITED:
-                audit.record(action, False, self.paths, peer_uid, exc)
-            self._stamp(action, False)
-            raise
-
-        if action in AUDITED:
-            audit.record(action, True, self.paths, peer_uid)
-        self._stamp(action, True)
-        return result
 
     def _stamp(self, action: str, ok: bool) -> None:
+        """Caller holds the state lock (see :meth:`_execute`)."""
         if action not in actions.MUTATING:
             return
         try:
@@ -203,6 +210,7 @@ class Handler(socketserver.StreamRequestHandler):
 
     def handle(self):
         try:
+            self.request.settimeout(10.0)
             line = self.rfile.readline(MAX_REQUEST)
         except OSError:
             return
@@ -321,45 +329,60 @@ def main(argv=None) -> int:
         return 0
 
     prepare_dirs(paths)
-    current, error = state_mod.load_safe(paths)
-    if error is None:
-        try:
-            site.write_season(current, paths)
-        except Exception:  # noqa: BLE001 - the site file is best effort
-            LOG.warning("cannot write the public season file", exc_info=True)
-
-    socket_path = paths.control_socket
-    for suffix in ("", "-lock"):
-        try:
-            Path(str(socket_path) + suffix).unlink()
-        except FileNotFoundError:
-            pass
-        except OSError:
-            pass
-
-    server = ControlServer(str(socket_path), Handler, paths)
-    try:
-        os.chmod(socket_path, 0o660)
-        if os.geteuid() == 0:
-            shutil.chown(socket_path, 0, paths.www_gid)
-    except (OSError, LookupError, NotImplementedError):
-        pass
-
-    LOG.info("listening on %s", socket_path)
-
-    def shutdown(signum, frame):  # noqa: ARG001
-        LOG.info("signal %s, stopping", signum)
-        threading.Thread(target=server.shutdown, daemon=True).start()
-
-    signal.signal(signal.SIGTERM, shutdown)
-    signal.signal(signal.SIGINT, shutdown)
 
     try:
-        server.serve_forever(poll_interval=0.5)
+        instance_lock = FileLock(paths.state_dir / "gravisd.lock").acquire()
+    except Busy:
+        die("another gravisd is already running")
+
+    try:
+        current, error = state_mod.load_safe(paths)
+        if error is None:
+            try:
+                site.write_season(current, paths)
+            except Exception:  # noqa: BLE001 - the site file is best effort
+                LOG.warning("cannot write the public season file", exc_info=True)
+
+        socket_path = paths.control_socket
+        for suffix in ("", "-lock"):
+            try:
+                Path(str(socket_path) + suffix).unlink()
+            except FileNotFoundError:
+                pass
+            except OSError:
+                pass
+
+        server = ControlServer(str(socket_path), Handler, paths)
+        try:
+            os.chmod(socket_path, 0o660)
+            if os.geteuid() == 0:
+                shutil.chown(socket_path, 0, paths.www_gid)
+        except (OSError, LookupError, NotImplementedError):
+            pass
+
+        LOG.info("listening on %s", socket_path)
+
+        def stop_when_idle():
+            while server.jobs.busy():
+                time.sleep(0.5)
+            server.shutdown()
+
+        def shutdown(signum, frame):  # noqa: ARG001
+            LOG.info("signal %s, stopping", signum)
+            target = stop_when_idle if server.jobs.busy() else server.shutdown
+            threading.Thread(target=target, daemon=True).start()
+
+        signal.signal(signal.SIGTERM, shutdown)
+        signal.signal(signal.SIGINT, shutdown)
+
+        try:
+            server.serve_forever(poll_interval=0.5)
+        finally:
+            server.server_close()
+            try:
+                socket_path.unlink()
+            except OSError:
+                pass
     finally:
-        server.server_close()
-        try:
-            socket_path.unlink()
-        except OSError:
-            pass
+        instance_lock.release()
     return 0

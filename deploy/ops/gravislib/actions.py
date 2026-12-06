@@ -10,11 +10,12 @@ import copy
 import json
 import os
 import shutil
+import subprocess
 import time
 
 from . import backups, chunky, console, health, props, rcon, site, state as state_mod
 from . import systemd, whitelist
-from .errors import failed, invalid, unavailable
+from .errors import ActionError, failed, invalid, unavailable
 from .paths import (
     DEFAULT_CONSOLE_LINES,
     MAX_CONSOLE_LINES,
@@ -148,13 +149,39 @@ def _apply(paths, state, write_motd=True, entries=None):
 
 
 def _service_start(paths):
-    systemd.start()
+    try:
+        proc = systemd.start()
+    except subprocess.TimeoutExpired as exc:
+        raise failed("systemctl start did not finish in time") from exc
+    if proc.returncode != 0:
+        raise failed("systemctl start failed: %s"
+                     % (proc.stderr or proc.stdout).strip()[:200])
     return _wait_rcon(paths)
 
 
 def _service_restart(paths):
-    systemd.restart()
+    try:
+        proc = systemd.restart()
+    except subprocess.TimeoutExpired as exc:
+        raise failed("systemctl restart did not finish in time") from exc
+    if proc.returncode != 0:
+        raise failed("systemctl restart failed: %s"
+                     % (proc.stderr or proc.stdout).strip()[:200])
     return _wait_rcon(paths)
+
+
+def _service_stop():
+    try:
+        proc = systemd.stop()
+    except subprocess.TimeoutExpired as exc:
+        raise failed("systemctl stop did not finish in time") from exc
+    if proc.returncode != 0:
+        raise failed("systemctl stop failed: %s"
+                     % (proc.stderr or proc.stdout).strip()[:200])
+    service = systemd.wait_inactive()
+    if service in systemd.ACTIVE_STATES:
+        raise failed("the server did not stop (service is %s)" % service)
+    return service
 
 
 def _snapshot_config(paths, stamp):
@@ -264,9 +291,8 @@ def close(data, paths: Paths = PATHS, source="api"):
     state["whitelist"] = "none"
     _apply(paths, state)
 
-    systemd.stop()
-    service = systemd.wait_inactive()
-    return {"service": service, "ok": service != "active"}
+    service = _service_stop()
+    return {"service": service, "ok": True}
 
 
 def restart(data, paths: Paths = PATHS, source="api"):
@@ -296,6 +322,14 @@ def season_start(data, paths: Paths = PATHS, source="api"):
     number = data.get("number")
     label = data.get("label")
     state = state_mod.load(paths)
+
+    pregen = chunky.status(paths)
+    if pregen.get("running") and not data.get("force"):
+        raise failed(
+            "Chunky is still pregenerating (%s%%); finish or pause it first, "
+            "or pass force" % pregen.get("progress")
+        )
+
     if number is not None:
         state["season"]["number"] = _as_int(data, "number", 1, 0, 9999)
     if label is not None:
@@ -482,10 +516,7 @@ def wipe(data, paths: Paths = PATHS, source="api"):
         raise failed("the world folder is missing; nothing to wipe")
 
     if systemd.is_active() == "active":
-        systemd.stop()
-        remaining = systemd.wait_inactive()
-        if remaining == "active":
-            raise failed("the server did not stop; the wipe is aborted")
+        _service_stop()
 
     archive = backups.create(paths, state, "pre-wipe")
 
@@ -493,24 +524,59 @@ def wipe(data, paths: Paths = PATHS, source="api"):
     old_world = paths.mc / ("world-old-" + stamp)
     if old_world.exists():
         raise failed("target already exists: %s" % old_world)
-    os.rename(paths.world, old_world)
 
-    grimac = paths.backups / ("wipe-" + stamp)
-    grimac.mkdir(parents=True, exist_ok=True)
-    for name in ("violations.sqlite", "data"):
-        source_path = paths.grimac / name
-        if source_path.exists():
-            shutil.move(str(source_path), str(grimac / name))
-    if paths.user_cache.exists():
-        shutil.move(str(paths.user_cache), str(grimac / paths.user_cache.name))
+    try:
+        os.rename(paths.world, old_world)
 
-    state["phase"] = "closed"
-    state["whitelist"] = "none"
-    state["season"]["opened_at"] = None
-    state["chunky"]["task"] = None
-    _apply(paths, state)
+        grimac = paths.backups / ("wipe-" + stamp)
+        grimac.mkdir(parents=True, exist_ok=True)
+        for name in ("violations.sqlite", "data"):
+            source_path = paths.grimac / name
+            if source_path.exists():
+                shutil.move(str(source_path), str(grimac / name))
+        if paths.user_cache.exists():
+            shutil.move(
+                str(paths.user_cache), str(grimac / paths.user_cache.name)
+            )
 
-    started = _service_start(paths)
+        state["phase"] = "closed"
+        state["whitelist"] = "none"
+        state["season"]["opened_at"] = None
+        state["chunky"]["task"] = None
+        state_mod.save(state, paths)
+        site.write_season(state, paths)
+        _apply(paths, state)
+
+        started = _service_start(paths)
+    except Exception as exc:  # noqa: BLE001 - roll back what we can
+        if old_world.exists() and not paths.world.exists():
+            try:
+                os.rename(old_world, paths.world)
+                rolled_back = True
+            except OSError:
+                rolled_back = False
+        else:
+            rolled_back = False
+
+        try:
+            state["phase"] = "closed"
+            state["whitelist"] = "none"
+            state_mod.save(state, paths)
+            site.write_season(state, paths)
+        except Exception:  # noqa: BLE001
+            pass
+
+        if isinstance(exc, ActionError):
+            raise
+        raise failed(
+            "wipe failed after moving the world; old world is %s%s: %s"
+            % (
+                old_world,
+                "" if rolled_back else " (world was recreated; keep it aside)",
+                exc,
+            )
+        ) from exc
+
     return {
         "archive": archive["file"],
         "old_world": str(old_world),

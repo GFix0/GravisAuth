@@ -44,9 +44,12 @@ def create(paths: Paths = PATHS, state=None, label=None, verify: bool = True) ->
     state = state or {}
     season = state.get("season", {})
     base = label or season.get("label") or "world"
-    archive = paths.world_backups / f"{_slug(base)}-{_stamp()}.tar.gz"
-    if archive.exists():
-        raise failed("archive already exists: %s" % archive.name)
+    stem = f"{_slug(base)}-{_stamp()}"
+    archive = paths.world_backups / f"{stem}.tar.gz"
+    counter = 2
+    while archive.exists():
+        archive = paths.world_backups / f"{stem}-{counter}.tar.gz"
+        counter += 1
 
     started = time.time()
     running = systemd.is_active() == "active"
@@ -154,10 +157,16 @@ def list_backups(paths: Paths = PATHS) -> list:
 
 def _find(paths: Paths, backup_id: str) -> Path:
     name = str(backup_id or "").strip()
-    if not name or "/" in name or name.startswith("."):
+    if (
+        not name
+        or "\x00" in name
+        or name != Path(name).name
+        or name in (".", "..")
+        or name.startswith(".")
+    ):
         raise invalid("invalid backup id")
     archive = paths.world_backups / (name + ".tar.gz")
-    if not archive.is_file():
+    if archive.is_symlink() or not archive.is_file():
         raise not_found("no such backup: %s" % name)
     return archive
 

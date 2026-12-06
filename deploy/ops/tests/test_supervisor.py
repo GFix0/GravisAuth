@@ -90,7 +90,7 @@ class SupervisorTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             proc, sock = self._start(
-                root, ["bash", "-c", "echo boot; read line; echo got:$line"]
+                root, ["bash", "-c", "echo boot; read line; echo got:$line; sleep 1"]
             )
             try:
                 _read_until(sock, "boot")
@@ -115,6 +115,24 @@ class SupervisorTests(unittest.TestCase):
                 _read_until(sock, "boot")
                 _request(sock, {"op": "write", "command": "restart"})
                 self.assertEqual(proc.wait(timeout=10), 75)
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                proc.wait(timeout=10)
+                if proc.stdout:
+                    proc.stdout.close()
+
+    def test_stop_after_restart_wins(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            proc, sock = self._start(
+                root, ["bash", "-c", "echo boot; read a; read b; exit 0"]
+            )
+            try:
+                _read_until(sock, "boot")
+                _request(sock, {"op": "write", "command": "restart"})
+                _request(sock, {"op": "write", "command": "stop"})
+                self.assertEqual(proc.wait(timeout=10), 0)
             finally:
                 if proc.poll() is None:
                     proc.kill()

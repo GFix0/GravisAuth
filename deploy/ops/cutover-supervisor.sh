@@ -41,32 +41,42 @@ STAMP=$(date +%Y%m%d-%H%M%S)
 NEW=$(mktemp)
 trap 'rm -f "$NEW"' EXIT
 
-python3 - "$UNIT" "$NEW" <<'PY'
+python3 - "$UNIT" "$NEW" "$SUPERVISOR" <<'PY'
 import sys
 from pathlib import Path
 
 source = Path(sys.argv[1])
 target = Path(sys.argv[2])
+supervisor = sys.argv[3]
 lines = source.read_text(encoding="utf-8", errors="replace").splitlines()
 
 out = []
 wrapped = False
 has_group = False
 has_killmode = False
+has_restart = False
 timeout = False
 
 for line in lines:
     stripped = line.strip()
 
     if stripped.startswith("ExecStart="):
-        command = stripped[len("ExecStart="):].strip()
+        raw = stripped[len("ExecStart="):]
+        ignore_failure = raw.startswith("-")
+        command = raw[1:].lstrip() if ignore_failure else raw.strip()
+        prefix = "-" if ignore_failure else ""
         if "/gravis-supervisor" in command:
             wrapped = True
             out.append(line)
         else:
-            out.append("ExecStart=/usr/local/sbin/gravis-supervisor -- "
-                       + command)
+            out.append("ExecStart=%s%s -- %s"
+                       % (prefix, supervisor, command))
             wrapped = True
+        continue
+
+    if stripped.startswith("Restart="):
+        has_restart = True
+        out.append("Restart=on-failure")
         continue
 
     if stripped.startswith("SupplementaryGroups="):
@@ -96,24 +106,32 @@ for line in lines:
 if not wrapped:
     raise SystemExit("error: no ExecStart= line in the unit")
 
+exec_index = next(
+    (i for i, line in enumerate(out) if line.strip().startswith("ExecStart=")),
+    0,
+)
+
 if not has_group:
-    # Add it right after ExecStart=.
-    for index, line in enumerate(out):
-        if line.strip().startswith("ExecStart="):
-            out.insert(index + 1, "SupplementaryGroups=gravis-console")
-            break
+    out.insert(exec_index + 1, "SupplementaryGroups=gravis-console")
+
+if not has_restart:
+    out.insert(exec_index + 1, "Restart=on-failure")
 
 if not timeout:
-    for index, line in enumerate(out):
+    insert_at = exec_index + 1
+    for i, line in enumerate(out):
         if line.strip().startswith("RestartSec="):
-            out.insert(index + 1, "TimeoutStopSec=120")
+            insert_at = i + 1
             break
+    out.insert(insert_at, "TimeoutStopSec=120")
 
 if not has_killmode:
-    for index, line in enumerate(out):
-        if line.strip().startswith("TimeoutStopSec="):
-            out.insert(index + 1, "KillMode=mixed")
-            break
+    timeout_index = next(
+        (i for i, line in enumerate(out)
+         if line.strip().startswith("TimeoutStopSec=")),
+        exec_index + 1,
+    )
+    out.insert(timeout_index + 1, "KillMode=mixed")
 
 target.write_text("\n".join(out) + "\n", encoding="utf-8")
 PY

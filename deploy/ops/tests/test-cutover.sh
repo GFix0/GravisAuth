@@ -26,8 +26,9 @@ OUT=$(GRAVIS_MC_UNIT="$TMP/minecraft.service" \
     GRAVIS_SUPERVISOR=/bin/true \
     bash "$ROOT/cutover-supervisor.sh" --dry-run)
 
-echo "$OUT" | grep -q "ExecStart=/usr/local/sbin/gravis-supervisor -- /usr/bin/java -Xms1G -jar server.jar nogui"
+echo "$OUT" | grep -q "ExecStart=/bin/true -- /usr/bin/java -Xms1G -jar server.jar nogui"
 echo "$OUT" | grep -q "SupplementaryGroups=gravis-console"
+echo "$OUT" | grep -q "Restart=on-failure"
 echo "$OUT" | grep -q "TimeoutStopSec=120"
 echo "$OUT" | grep -q "KillMode=mixed"
 echo "$OUT" | grep -q "Group=minecraft"
