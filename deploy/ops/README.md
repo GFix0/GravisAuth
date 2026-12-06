@@ -102,6 +102,10 @@ touches `minecraft.service`; the cutover to the supervisor is explicit:
 script only wraps `ExecStart` and adds the console group; it does not restart
 the server.
 
+Do not use `--start` while an action is running: it restarts `gravisd`. The
+unit waits for the running job on a normal `systemctl stop` (up to
+`TimeoutStopSec=3600`), but a `restart` still interrupts it.
+
 ## Transitional files
 
 `stop.sh`, `restart.sh`, `wipe-season.sh`, `opening.sh` and `rcon.py` are the
