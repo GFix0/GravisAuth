@@ -16,6 +16,8 @@ set -euo pipefail
 
 MINECRAFT_CPU=${MINECRAFT_CPU:-1}
 SYSTEM_CPU=${SYSTEM_CPU:-0}
+# CPU lists are allowed: e.g. MINECRAFT_CPU=0-1 SYSTEM_CPU=0. With only two
+# vCPUs, giving Minecraft 0-1 means it shares CPU0 with system.slice.
 UNIT_DIR=/etc/systemd/system
 
 say() { echo; echo "=== $* ==="; }
@@ -110,6 +112,8 @@ done
 
 systemctl set-property --runtime minecraft.slice AllowedCPUs="$MINECRAFT_CPU" \
     2>/dev/null || true
+systemctl set-property --runtime minecraft.service \
+    AllowedCPUs="$MINECRAFT_CPU" CPUAffinity="$MINECRAFT_CPU" 2>/dev/null || true
 
 say "check"
 systemctl show system.slice -p AllowedCPUs
