@@ -52,7 +52,10 @@ def create(paths: Paths = PATHS, state=None, label=None, verify: bool = True) ->
         counter += 1
 
     started = time.time()
-    running = systemd.is_active() == "active"
+    service = systemd.is_active()
+    if service in ("activating", "deactivating", "reloading"):
+        raise failed("the service is %s; try again when it settles" % service)
+    running = service == "active"
     saved_off = False
 
     if running:

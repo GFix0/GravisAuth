@@ -505,7 +505,7 @@ def wipe(data, paths: Paths = PATHS, source="api"):
         raise invalid("backup must be true")
 
     online = health.players(paths)
-    if systemd.is_active() == "active" and online is None:
+    if systemd.is_active() in systemd.ACTIVE_STATES and online is None:
         raise failed("cannot verify online players: RCON is not answering")
     if online and online[0] > 0:
         raise failed("%d player(s) online; the wipe needs an empty server"
@@ -519,7 +519,7 @@ def wipe(data, paths: Paths = PATHS, source="api"):
     if not paths.world.is_dir():
         raise failed("the world folder is missing; nothing to wipe")
 
-    if systemd.is_active() == "active":
+    if systemd.is_active() in systemd.ACTIVE_STATES:
         _service_stop()
 
     archive = backups.create(paths, state, "pre-wipe")
