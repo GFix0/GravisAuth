@@ -1,0 +1,710 @@
+#!/usr/bin/env python3
+"""Gravis SMP - opening-event control.
+
+    gravis-open status [--json]        service, players, version, whitelist
+    gravis-open preflight [--json]     checks that must pass before opening
+    sudo gravis-open open [--countdown 10] [--message TEXT] [--dry-run]
+
+Open rebuilds the whitelist from the site database (verified accounts only),
+backs up the old whitelist, sets the MOTD, announces a countdown in game and
+restarts the server. Run it as root; status and preflight also work as a
+normal user.
+
+The web panel does not pass arguments: it starts gravis-open.service, which
+runs `gravis-open web-run` and reads /var/lib/gravis-open/request.json.
+
+Optional /etc/gravis/open.env:
+    OPEN_MOTD='§6§lGravis§r\\n§5Season 1'
+    OPEN_MESSAGE='The server is opening!'
+"""
+
+from __future__ import annotations
+
+import argparse
+import fcntl
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+
+MC = Path("/opt/minecraft")
+STATE = Path("/var/lib/gravis-open")
+PROPS = MC / "server.properties"
+WHITELIST = MC / "whitelist.json"
+OPS = MC / "ops.json"
+MODS = MC / "mods"
+LATEST_LOG = MC / "logs" / "latest.log"
+BACKUPS = MC / "backups"
+RCON_SCRIPT = MC / "scripts" / "rcon.py"
+
+DEFAULT_MOTD = "§6§lGravis§r\\n§5Season 1"
+DEFAULT_MESSAGE = "The server is opening!"
+COUNTDOWNS = (0, 10, 20, 30, 60)
+NAME_RE = re.compile(r"^[A-Za-z0-9_]{1,16}$")
+UUID_NS = uuid.UUID("6ba7b810-9dad-11d1-80b4-00c04fd430c8")
+UUID_SELF_TEST = ("gfix.dev:gravis:2", "834f3c64-7f52-50d7-b655-5e23564afb96")
+
+PHP_PLAYERS = (
+    '$pdo = require "/etc/gravis/database.php";'
+    '$stmt = $pdo->query("SELECT id, username FROM users '
+    'WHERE email_verified = 1 ORDER BY id");'
+    'while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {'
+    'echo $row["id"], "\\t", $row["username"], "\\n";'
+    '}'
+)
+
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+
+
+def run(args, timeout=30):
+    return subprocess.run(
+        args,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=timeout,
+    )
+
+
+def write_atomic(path: Path, text: str, mode: int,
+                 owner=None, group=None) -> None:
+    """Write next to the target and rename over it.
+
+    tempfile.mkstemp gives a random name with O_EXCL, so a file planted in
+    the directory (a symlink in particular) cannot redirect a root write.
+    """
+    fd, tmp = tempfile.mkstemp(prefix=".gravis-open-", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(text)
+        if owner is not None or group is not None:
+            shutil.chown(tmp, owner, group)
+        os.chmod(tmp, mode)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def read_text_nofollow(path: Path) -> str:
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    with os.fdopen(fd, "r", encoding="utf-8") as handle:
+        return handle.read()
+
+
+def rcon(command: str, timeout: int = 15) -> str:
+    try:
+        return run(
+            [sys.executable, str(RCON_SCRIPT), command],
+            timeout=timeout,
+        ).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def service_state(unit: str = "minecraft") -> str:
+    try:
+        out = run(["systemctl", "is-active", unit]).stdout.strip()
+    except OSError:
+        return "unknown"
+    return out or "unknown"
+
+
+def main_pid() -> int:
+    try:
+        return int(run(
+            ["systemctl", "show", "-p", "MainPID", "--value", "minecraft"]
+        ).stdout.strip() or 0)
+    except (OSError, ValueError):
+        return 0
+
+
+def uptime_seconds(pid: int) -> int:
+    if pid <= 0:
+        return 0
+    try:
+        return int(run(["ps", "-o", "etimes=", "-p", str(pid)]).stdout.strip())
+    except (OSError, ValueError):
+        return 0
+
+
+def running_version() -> str:
+    try:
+        data = LATEST_LOG.read_bytes()[-400_000:].decode("utf-8", "replace")
+    except OSError:
+        return ""
+    found = re.findall(r"Gravis ([0-9][0-9.]*) server functionality", data)
+    return found[-1] if found else ""
+
+
+def enabled_jars() -> list[str]:
+    try:
+        return sorted(
+            p.name for p in MODS.glob("gravis-*.jar")
+            if re.match(r"gravis-[0-9]", p.name)
+        )
+    except OSError:
+        return []
+
+
+def whitelist_count():
+    try:
+        data = json.loads(WHITELIST.read_text(encoding="utf-8"))
+        return len(data) if isinstance(data, list) else 0
+    except (OSError, ValueError):
+        return None
+
+
+def disk_free_gb() -> int:
+    try:
+        return shutil.disk_usage(MC).free // (1024 ** 3)
+    except OSError:
+        return -1
+
+
+def players():
+    """Return (online, max, names) or None when the server is not answering."""
+    if service_state() != "active":
+        return None
+    out = rcon("list")
+    for line in out.splitlines():
+        match = re.search(
+            r"There are (\d+) of a max of (\d+) players online:?\s*(.*)",
+            line,
+        )
+        if match:
+            names = [
+                name.strip()
+                for name in match.group(3).split(",")
+                if name.strip()
+            ]
+            return int(match.group(1)), int(match.group(2)), names
+    return None
+
+
+def site_players():
+    """Verified accounts from the site database, as (id, username) rows."""
+    proc = run(["php", "-r", PHP_PLAYERS], timeout=30)
+    if proc.returncode != 0:
+        raise RuntimeError(
+            (proc.stderr or proc.stdout or "php failed").strip()
+        )
+    rows = []
+    for line in proc.stdout.splitlines():
+        if "\t" not in line:
+            continue
+        uid, name = line.split("\t", 1)
+        rows.append((int(uid), name))
+    return rows
+
+
+def uuid_v5(user_id: int) -> str:
+    name = "gfix.dev:gravis:%d" % user_id
+    digest = bytearray(hashlib.sha1(
+        UUID_NS.bytes + name.encode()
+    ).digest()[:16])
+    digest[6] = (digest[6] & 0x0F) | 0x50
+    digest[8] = (digest[8] & 0x3F) | 0x80
+    return str(uuid.UUID(bytes=bytes(digest)))
+
+
+def build_whitelist(rows):
+    name, expected = UUID_SELF_TEST
+    if uuid_v5(2) != expected:
+        raise RuntimeError("UUID formula does not match GravisAuth, aborting")
+
+    entries, seen, skipped = [], {}, []
+    for uid, player in rows:
+        if not NAME_RE.match(player):
+            skipped.append(player)
+            continue
+        key = player.lower()
+        if key in seen:
+            skipped.append("%s (duplicate of %s)" % (player, seen[key]))
+            continue
+        seen[key] = player
+        entries.append({"uuid": uuid_v5(uid), "name": player})
+
+    entries.sort(key=lambda entry: entry["name"].lower())
+    return entries, skipped
+
+
+def newest_backup_age_days():
+    newest = None
+    try:
+        for path in BACKUPS.glob("*.tar.gz"):
+            mtime = path.stat().st_mtime
+            if newest is None or mtime > newest:
+                newest = mtime
+    except OSError:
+        return None
+    if newest is None:
+        return None
+    return int((time.time() - newest) // 86400)
+
+
+def env_config():
+    path = Path("/etc/gravis/open.env")
+    if not path.is_file():
+        return {}
+    config = {}
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return {}
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        config[key.strip()] = value.strip().strip("'\"")
+    return config
+
+
+def motd() -> str:
+    return env_config().get("OPEN_MOTD", DEFAULT_MOTD)
+
+
+def default_message() -> str:
+    return env_config().get("OPEN_MESSAGE", DEFAULT_MESSAGE)
+
+
+def sanitize_message(raw: str, fallback: str) -> str:
+    text = re.sub(r"[\x00-\x1f\x7f]", " ", raw or "")
+    text = re.sub(r"\s+", " ", text).strip()
+    if not text:
+        return fallback
+    return text[:120]
+
+
+def log(line: str, stream=None) -> None:
+    stamp = time.strftime("%Y-%m-%d %H:%M:%S")
+    text = "%s %s" % (stamp, line)
+    print(text, file=stream or sys.stdout, flush=True)
+
+    if os.geteuid() != 0:
+        return
+
+    try:
+        STATE.mkdir(parents=True, exist_ok=True, mode=0o770)
+        fd = os.open(
+            STATE / "open.log",
+            os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW,
+            0o640,
+        )
+        with os.fdopen(fd, "a", encoding="utf-8") as handle:
+            handle.write(text + "\n")
+        try:
+            shutil.chown(STATE / "open.log", "root", "www-data")
+        except (KeyError, PermissionError):
+            pass
+    except OSError as exc:
+        print("gravis-open: cannot write log: %s" % exc, file=sys.stderr)
+
+
+def die(message: str, code: int = 1):
+    print("gravis-open: " + message, file=sys.stderr)
+    sys.exit(code)
+
+
+def require_root():
+    if os.geteuid() != 0:
+        die("run this with sudo")
+
+
+def status_data():
+    state = service_state()
+    pid = main_pid()
+    online = players()
+    opening = service_state("gravis-open.service")
+    last = None
+    try:
+        last = json.loads((STATE / "last.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        pass
+
+    return {
+        "time": now_iso(),
+        "service": state,
+        "pid": pid,
+        "uptime_seconds": uptime_seconds(pid),
+        "version": running_version(),
+        "enabled_jars": enabled_jars(),
+        "whitelist": whitelist_count(),
+        "disk_free_gb": disk_free_gb(),
+        "players": {
+            "online": online[0],
+            "max": online[1],
+            "names": online[2],
+        } if online else {"online": 0, "max": None, "names": []},
+        "opening": {"running": opening in ("active", "activating"),
+                    "state": opening},
+        "last_opening": last,
+    }
+
+
+def print_status(data) -> None:
+    print("service : %s" % data["service"])
+    if data["service"] == "active":
+        print("pid     : %s" % data["pid"])
+        print("uptime  : %dm" % (data["uptime_seconds"] // 60))
+    print("version : %s" % (data["version"] or "unknown"))
+    print("jar     : %s" % (", ".join(data["enabled_jars"]) or "none"))
+    print("players : %d" % data["players"]["online"])
+    print("whitelist: %s" % (data["whitelist"]
+                             if data["whitelist"] is not None else "missing"))
+    print("disk    : %s GiB free" % data["disk_free_gb"])
+    if data["last_opening"]:
+        last = data["last_opening"]
+        print("last    : %s  ok=%s  whitelist=%s" % (
+            last.get("time", "?"),
+            last.get("ok", "?"),
+            last.get("whitelist", "?"),
+        ))
+
+
+def preflight_data():
+    checks = []
+
+    def add(check_id, label, ok, detail):
+        checks.append({
+            "id": check_id,
+            "label": label,
+            "status": ok,
+            "detail": detail,
+        })
+
+    state = service_state()
+    detail = state
+    if state != "active":
+        detail += " (open will start it)"
+    add("service", "Minecraft service",
+        "ok" if state in ("active", "inactive", "failed") else "warn",
+        detail)
+
+    free = disk_free_gb()
+    add("disk", "Disk space",
+        "ok" if free >= 5 else "warn" if free >= 2 else "fail",
+        "%d GiB free" % free)
+
+    jars = enabled_jars()
+    add("jar", "Enabled Gravis jar",
+        "ok" if len(jars) == 1 else "fail",
+        ", ".join(jars) if jars else "no gravis-*.jar enabled")
+
+    world = MC / "world"
+    add("world", "World folder",
+        "ok" if (world / "level.dat").is_file() else "fail",
+        str(world))
+
+    try:
+        count = len(site_players())
+        add("whitelist_source", "Verified site accounts",
+            "ok" if count > 0 else "warn",
+            "%d verified account(s)" % count)
+    except Exception as exc:                     # noqa: BLE001
+        add("whitelist_source", "Verified site accounts", "fail",
+            str(exc)[:200])
+
+    current = whitelist_count()
+    add("whitelist_file", "Current whitelist",
+        "ok" if current is not None else "warn",
+        "%s entries" % current if current is not None else "not readable")
+
+    age = newest_backup_age_days()
+    add("backup", "Latest world backup",
+        "ok" if age is not None and age <= 7
+        else "warn" if age is not None else "warn",
+        "%d day(s) old" % age if age is not None else "no world archive found")
+
+    online = players()
+    add("players", "Players online",
+        "warn" if online and online[0] > 0 else "ok",
+        "%d player(s) will be restarted" % online[0]
+        if online else "none online")
+
+    return {
+        "time": now_iso(),
+        "ok": all(check["status"] != "fail" for check in checks),
+        "checks": checks,
+    }
+
+
+def print_preflight(data) -> None:
+    marks = {"ok": "ok  ", "warn": "warn", "fail": "FAIL"}
+    for check in data["checks"]:
+        print("[%s] %s: %s" % (
+            marks.get(check["status"], "?"),
+            check["label"],
+            check["detail"],
+        ))
+    print("preflight: %s" % ("passed" if data["ok"] else "blocked"))
+
+
+def update_motd(value: str) -> None:
+    st = PROPS.stat()
+    lines = PROPS.read_text(
+        encoding="utf-8", errors="replace"
+    ).splitlines()
+    out, found = [], False
+    for line in lines:
+        if line.startswith("motd="):
+            out.append("motd=" + value)
+            found = True
+        else:
+            out.append(line)
+    if not found:
+        out.append("motd=" + value)
+
+    write_atomic(
+        PROPS,
+        "\n".join(out) + "\n",
+        st.st_mode & 0o777,
+        st.st_uid,
+        st.st_gid,
+    )
+
+
+def install_whitelist(entries) -> None:
+    write_atomic(
+        WHITELIST,
+        json.dumps(entries, indent=2, ensure_ascii=False) + "\n",
+        0o644,
+        "minecraft",
+        "minecraft",
+    )
+
+
+def backup_state() -> Path:
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    target = BACKUPS / ("opening-" + stamp)
+    target.mkdir(parents=True, exist_ok=False)
+    for path in (WHITELIST, PROPS, OPS):
+        if path.exists():
+            shutil.copy2(path, target / path.name)
+    return target
+
+
+def announce_and_countdown(countdown: int, message: str) -> None:
+    if service_state() != "active":
+        log("server is not running; skipping the in-game countdown")
+        return
+
+    rcon('title @a times 0 30 10')
+    rcon("tellraw @a " + json.dumps(
+        {"text": "[Gravis] " + message, "color": "gold"}
+    ))
+
+    if countdown <= 0:
+        time.sleep(1)
+        return
+
+    for number in range(countdown, 0, -1):
+        rcon("title @a title " + json.dumps(
+            {"text": str(number), "color": "gold", "bold": True}
+        ))
+        rcon("title @a subtitle " + json.dumps(
+            {"text": message, "color": "gray"}
+        ))
+        time.sleep(1)
+
+    rcon("title @a title " + json.dumps(
+        {"text": "OPEN!", "color": "green", "bold": True}
+    ))
+    time.sleep(2)
+
+
+def wait_for_rcon(seconds: int = 240) -> bool:
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        if "There are" in rcon("list", timeout=10):
+            return True
+        time.sleep(2)
+    return False
+
+
+def do_open(countdown: int, message: str, dry_run: bool, force: bool,
+            source: str) -> int:
+    if not dry_run:
+        require_root()
+        try:
+            lock_fd = os.open(
+                STATE / "open.lock",
+                os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW,
+                0o600,
+            )
+        except OSError as exc:
+            die("cannot open the lock in %s: %s" % (STATE, exc))
+        lock = os.fdopen(lock_fd, "a+")
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            die("another opening is already running")
+
+    started = time.time()
+    check = preflight_data()
+    for item in check["checks"]:
+        log("preflight %s: %s - %s" % (
+            item["status"], item["label"], item["detail"]
+        ))
+    if not check["ok"] and not force:
+        log("preflight failed; not opening", stream=sys.stderr)
+        return 1
+
+    try:
+        rows = site_players()
+        entries, skipped = build_whitelist(rows)
+    except Exception as exc:                     # noqa: BLE001
+        die("cannot build the whitelist: %s" % exc)
+
+    if not entries:
+        die("the whitelist would be empty; refusing to open")
+
+    log("whitelist: %d entries%s" % (
+        len(entries),
+        (", skipped: " + ", ".join(skipped)) if skipped else "",
+    ))
+    log("motd: %s" % motd())
+    log("countdown: %ds, message: %s" % (countdown, message))
+
+    if dry_run:
+        log("dry run; nothing changed")
+        return 0
+
+    backup = backup_state()
+    log("backup: %s" % backup)
+
+    install_whitelist(entries)
+    update_motd(motd())
+    log("whitelist and motd installed")
+
+    before = players()
+    announce_and_countdown(countdown, message)
+
+    state = service_state()
+    log("restarting minecraft (was %s)" % state)
+    try:
+        run(["systemctl", "restart" if state == "active" else "start",
+             "minecraft"], timeout=180)
+    except subprocess.TimeoutExpired:
+        pass
+
+    up = wait_for_rcon()
+    after = players() if up else None
+    log("server is %s" % ("up" if up else "NOT answering RCON"))
+
+    result = {
+        "time": now_iso(),
+        "ok": up,
+        "source": source,
+        "message": message,
+        "countdown": countdown,
+        "motd": motd(),
+        "whitelist": len(entries),
+        "skipped": skipped,
+        "players_before": before[0] if before else 0,
+        "players_after": after[0] if after else None,
+        "duration_seconds": int(time.time() - started),
+        "backup": str(backup),
+        "version": running_version(),
+    }
+
+    result_path = STATE / "last.json"
+    write_atomic(
+        result_path,
+        json.dumps(result, indent=2, ensure_ascii=False) + "\n",
+        0o644,
+        "root",
+        "www-data",
+    )
+
+    log("opening %s in %ds (whitelist %d)" % (
+        "succeeded" if up else "FAILED",
+        result["duration_seconds"],
+        len(entries),
+    ))
+    return 0 if up else 1
+
+
+def read_request():
+    try:
+        data = json.loads(read_text_nofollow(STATE / "request.json"))
+    except (OSError, ValueError):
+        data = {}
+    countdown = data.get("countdown", 10)
+    if countdown not in COUNTDOWNS:
+        countdown = 10
+    message = sanitize_message(
+        str(data.get("message") or ""), default_message()
+    )
+    return int(countdown), message
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="gravis-open")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    status = sub.add_parser("status", help="service, players, version")
+    status.add_argument("--json", action="store_true")
+
+    preflight = sub.add_parser("preflight", help="checks before opening")
+    preflight.add_argument("--json", action="store_true")
+
+    opening = sub.add_parser("open", help="open the server")
+    opening.add_argument("--countdown", type=int, default=10,
+                         choices=COUNTDOWNS)
+    opening.add_argument("--message", default=None)
+    opening.add_argument("--dry-run", action="store_true")
+    opening.add_argument("--force", action="store_true")
+
+    sub.add_parser("web-run", help=argparse.SUPPRESS)
+
+    args = parser.parse_args()
+
+    if args.command == "status":
+        data = status_data()
+        if args.json:
+            print(json.dumps(data, ensure_ascii=False))
+        else:
+            print_status(data)
+        return 0
+
+    if args.command == "preflight":
+        data = preflight_data()
+        if args.json:
+            print(json.dumps(data, ensure_ascii=False))
+        else:
+            print_preflight(data)
+        return 0 if data["ok"] else 1
+
+    if args.command == "open":
+        message = sanitize_message(
+            args.message or "", default_message()
+        )
+        return do_open(args.countdown, message, args.dry_run,
+                       args.force, "cli")
+
+    if args.command == "web-run":
+        require_root()
+        countdown, message = read_request()
+        return do_open(countdown, message, False, False, "web")
+
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

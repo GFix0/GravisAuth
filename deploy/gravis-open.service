@@ -1,0 +1,10 @@
+[Unit]
+Description=Gravis opening event
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/gravis-open web-run
+TimeoutStartSec=15min
+Nice=5
