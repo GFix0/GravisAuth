@@ -23,6 +23,7 @@ ExecStart=/usr/local/sbin/gravis-supervisor -- /usr/bin/java @JAVA_ARGS@
 Restart=on-failure
 RestartSec=10
 SuccessExitStatus=0
+KillMode=mixed
 TimeoutStopSec=120
 
 [Install]

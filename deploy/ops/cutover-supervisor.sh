@@ -52,6 +52,7 @@ lines = source.read_text(encoding="utf-8", errors="replace").splitlines()
 out = []
 wrapped = False
 has_group = False
+has_killmode = False
 timeout = False
 
 for line in lines:
@@ -74,6 +75,11 @@ for line in lines:
         if "gravis-console" not in groups:
             groups.append("gravis-console")
         out.append("SupplementaryGroups=" + " ".join(groups))
+        continue
+
+    if stripped.startswith("KillMode="):
+        has_killmode = True
+        out.append("KillMode=mixed")
         continue
 
     if stripped.startswith("TimeoutStopSec="):
@@ -101,6 +107,12 @@ if not timeout:
     for index, line in enumerate(out):
         if line.strip().startswith("RestartSec="):
             out.insert(index + 1, "TimeoutStopSec=120")
+            break
+
+if not has_killmode:
+    for index, line in enumerate(out):
+        if line.strip().startswith("TimeoutStopSec="):
+            out.insert(index + 1, "KillMode=mixed")
             break
 
 target.write_text("\n".join(out) + "\n", encoding="utf-8")
