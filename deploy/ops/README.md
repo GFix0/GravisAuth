@@ -96,8 +96,10 @@ The installer creates the `gravis-console` group, puts `gravislib` in
 `/usr/local/lib/gravis`, installs the three executables, creates
 `/var/lib/gravis` (root:www-data 0750) and `/run/gravis`
 (root:gravis-console 0775), and installs the unit + tmpfiles rule. It never
-touches `minecraft.service`; the cutover to the supervisor is explicit (see
-the notes it prints).
+touches `minecraft.service`; the cutover to the supervisor is explicit:
+`sudo bash cutover-supervisor.sh --dry-run`, then without `--dry-run`. That
+script only wraps `ExecStart` and adds the console group; it does not restart
+the server.
 
 ## Transitional files
 

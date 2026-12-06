@@ -5,6 +5,7 @@
 #   sudo bash install-ops.sh --start      also (re)start gravisd now
 #   sudo bash install-ops.sh --retire-helper
 #                                         disable the old gravis-open helper
+#   sudo bash install-ops.sh --no-systemd  files only (containers, review)
 #
 # The daemon itself is only started on request: the live server is usually
 # pregenerating, and the supervisor cutover is a separate, explicit step.
@@ -19,6 +20,7 @@ CONSOLE_GROUP=gravis-console
 
 START=0
 RETIRE=0
+NO_SYSTEMD=0
 
 say() { echo; echo "=== $* ==="; }
 die() { echo "install-ops: $*" >&2; exit 1; }
@@ -27,6 +29,7 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --start) START=1; shift ;;
         --retire-helper) RETIRE=1; shift ;;
+        --no-systemd) NO_SYSTEMD=1; shift ;;
         -h|--help) sed -n '2,14p' "$0"; exit 0 ;;
         *) die "unknown argument: $1" ;;
     esac
@@ -86,14 +89,22 @@ else
 fi
 
 say "units"
+install -d -o root -g root -m 0755 /etc/tmpfiles.d
 install -o root -g root -m 0644 "$ROOT/units/gravisd.service" \
     /etc/systemd/system/gravisd.service
 install -o root -g root -m 0644 "$ROOT/units/gravis.tmpfiles.conf" \
     /etc/tmpfiles.d/gravis.conf
-systemd-tmpfiles --create /etc/tmpfiles.d/gravis.conf || true
-systemctl daemon-reload
-systemctl enable gravisd.service >/dev/null
-echo "gravisd.service installed and enabled"
+if command -v systemd-tmpfiles >/dev/null 2>&1; then
+    systemd-tmpfiles --create /etc/tmpfiles.d/gravis.conf || true
+fi
+
+if [ "$NO_SYSTEMD" -eq 0 ]; then
+    systemctl daemon-reload
+    systemctl enable gravisd.service >/dev/null
+    echo "gravisd.service installed and enabled"
+else
+    echo "systemctl skipped (--no-systemd)"
+fi
 
 say "state check"
 "$SBIN/gravisd" --check
@@ -121,11 +132,8 @@ Next steps:
   1. Set the real season/MOTD/whitelist values in $STATE_DIR/state.json
      (or through gravisctl once the daemon runs).
   2. Cut the minecraft unit over to the supervisor:
-       sudo install -m 0644 $ROOT/units/minecraft.service.example /tmp/minecraft.service
-       edit /tmp/minecraft.service: replace @JAVA_ARGS@ with the current java line
-       sudo cp /etc/systemd/system/minecraft.service /etc/systemd/system/minecraft.service.bak
-       sudo install -m 0644 /tmp/minecraft.service /etc/systemd/system/minecraft.service
-       sudo systemctl daemon-reload
+       sudo bash $ROOT/cutover-supervisor.sh --dry-run   # review
+       sudo bash $ROOT/cutover-supervisor.sh             # rewrite, no restart
   3. Pause Chunky before the restart, then continue it afterwards:
        python3 /opt/minecraft/scripts/rcon.py "chunky pause"
        sudo systemctl restart minecraft

@@ -81,12 +81,18 @@ def status(paths: Paths = PATHS) -> dict:
     if chunky_state.get("center") is None:
         chunky_state["center"] = current["chunky"].get("center")
 
+    jars = enabled_jars(paths)
+    version = systemd.running_version(paths.latest_log)
+    if not version and jars:
+        name = jars[0]
+        version = name[len("gravis-"):-len(".jar")] if name.endswith(".jar") else ""
+
     return {
         "time": now_iso(),
         "service": service,
         "pid": pid,
         "uptime_seconds": systemd.uptime_seconds(pid),
-        "version": systemd.running_version(paths.latest_log),
+        "version": version,
         "helper": {
             "version": 1,
             "capabilities": list(CAPABILITIES),

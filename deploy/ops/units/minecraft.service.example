@@ -5,16 +5,19 @@
 #
 # The supervisor returns 75 after a console `restart`, so Restart=on-failure
 # brings the server back. A normal `stop` exits 0 and stays down.
+#
+# Use cutover-supervisor.sh to rewrite the live unit instead of copying this
+# file by hand; it keeps every other line and only adds the two lines below.
 
 [Unit]
-Description=Gravis Minecraft server
+Description=Gravis SMP Minecraft Server
 After=network-online.target
 Wants=network-online.target
 
 [Service]
-Type=simple
 User=minecraft
-Group=gravis-console
+Group=minecraft
+SupplementaryGroups=gravis-console
 WorkingDirectory=/opt/minecraft
 ExecStart=/usr/local/sbin/gravis-supervisor -- /usr/bin/java @JAVA_ARGS@
 Restart=on-failure
