@@ -14,7 +14,7 @@ The web panel does not pass arguments: it starts gravis-open.service, which
 runs `gravis-open web-run` and reads /var/lib/gravis-open/request.json.
 
 Optional /etc/gravis/open.env:
-    OPEN_MOTD='§6§lGravis§r\\n§5Season 1'
+    OPEN_MOTD='§6§lGravis§r\\n§5Season 5'
     OPEN_MESSAGE='The server is opening!'
 """
 
@@ -45,7 +45,7 @@ LATEST_LOG = MC / "logs" / "latest.log"
 BACKUPS = MC / "backups"
 RCON_SCRIPT = MC / "scripts" / "rcon.py"
 
-DEFAULT_MOTD = "§6§lGravis§r\\n§5Season 1"
+DEFAULT_MOTD = "§6§lGravis§r\\n§5The server is open"
 DEFAULT_MESSAGE = "The server is opening!"
 COUNTDOWNS = (0, 10, 20, 30, 60)
 NAME_RE = re.compile(r"^[A-Za-z0-9_]{1,16}$")
@@ -598,10 +598,18 @@ def do_open(countdown: int, message: str, dry_run: bool, force: bool,
     state = service_state()
     log("restarting minecraft (was %s)" % state)
     try:
-        run(["systemctl", "restart" if state == "active" else "start",
-             "minecraft"], timeout=180)
+        proc = run(
+            ["systemctl", "restart" if state == "active" else "start",
+             "minecraft"],
+            timeout=180,
+        )
+        if proc.returncode != 0:
+            log("systemctl returned %d: %s" % (
+                proc.returncode,
+                (proc.stderr or proc.stdout).strip()[:200],
+            ))
     except subprocess.TimeoutExpired:
-        pass
+        log("systemctl did not return within 180s")
 
     up = wait_for_rcon()
     after = players() if up else None
