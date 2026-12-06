@@ -60,6 +60,7 @@ cp -a "$ROOT/gravislib" "$LIB/gravislib"
 find "$LIB/gravislib" -name __pycache__ -type d -prune -exec rm -rf {} +
 find "$LIB/gravislib" -type d -exec chmod 0755 {} +
 find "$LIB/gravislib" -type f -exec chmod 0644 {} +
+install -o root -g root -m 0644 "$ROOT/README.md" "$LIB/README.md"
 chown -R root:root "$LIB"
 python3 - "$LIB" <<'PY'
 import sys
