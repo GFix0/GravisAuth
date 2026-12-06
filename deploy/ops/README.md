@@ -123,8 +123,15 @@ and scripts on the host still call it.
 ## Tests
 
 ```bash
-bash tests/run.sh
+bash tests/run.sh            # 25 unit tests (state, actions, backups, PTY)
+bash tests/smoke-socket.sh   # gravisd + gravisctl against a throwaway tree
+bash tests/test-cutover.sh   # cutover-supervisor.sh --dry-run
+
+# installer in a disposable container (no systemd):
+docker run --rm -v "$PWD:/src:ro" debian:trixie-slim \
+    bash /src/tests/test-install-container.sh
 ```
 
-Runs the unit suite (state, props, whitelist, backups, console, chunky,
-socket round-trip) with the system Python. It needs `tar` and a POSIX host.
+The unit suite needs `tar` and a POSIX host (the PTY test is skipped
+elsewhere). Nothing in `tests/` touches `/opt/minecraft`, `/var/lib/gravis`
+or the live socket.
