@@ -102,6 +102,8 @@ class SupervisorTests(unittest.TestCase):
                 if proc.poll() is None:
                     proc.kill()
                 proc.wait(timeout=10)
+                if proc.stdout:
+                    proc.stdout.close()
 
     def test_restart_requests_exit_75(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -117,6 +119,8 @@ class SupervisorTests(unittest.TestCase):
                 if proc.poll() is None:
                     proc.kill()
                 proc.wait(timeout=10)
+                if proc.stdout:
+                    proc.stdout.close()
 
 
 if __name__ == "__main__":

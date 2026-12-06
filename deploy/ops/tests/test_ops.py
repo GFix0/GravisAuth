@@ -16,7 +16,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from gravislib import actions, audit, backups, chunky, console, fsutil, props
+from gravislib import actions, audit, backups, chunky, console, fsutil, health, props
 from gravislib import state as state_mod
 from gravislib import whitelist
 from gravislib.paths import Paths
@@ -267,6 +267,103 @@ class GuardTests(unittest.TestCase):
                 actions.wipe({"confirm": "wipe", "backup": True}, paths)
             with self.assertRaises(Exception):
                 actions.wipe({"confirm": "WIPE"}, paths)
+
+
+class ActionFlowTests(unittest.TestCase):
+    def _rows(self, paths=None, staff=False):
+        if staff:
+            return [(7, "Mod")]
+        return [(1, "Alice"), (2, "GFix0")]
+
+    def test_open_unlocks_without_restart_or_motd(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = make_paths(Path(tmp))
+            paths.game_config.parent.mkdir(parents=True, exist_ok=True)
+            paths.game_config.write_text('{"owner": "GFix0"}', encoding="utf-8")
+            before = props.active_motd(paths.props)
+
+            with mock.patch("gravislib.systemd.is_active", return_value="active"), \
+                 mock.patch.object(actions, "_announce"), \
+                 mock.patch.object(whitelist, "site_rows", side_effect=self._rows), \
+                 mock.patch.object(health, "players", return_value=(0, 64, [])):
+                result = actions.open_server({"message": "hi"}, paths)
+
+            self.assertFalse(result["restarted"])
+            self.assertFalse(result["started"])
+            self.assertEqual(result["whitelist"], 2)
+            state = state_mod.load(paths)
+            self.assertEqual(state["phase"], "open")
+            self.assertEqual(state["whitelist"], "all")
+            self.assertEqual(props.active_motd(paths.props), before)
+            names = [e["name"] for e in json.loads(paths.whitelist.read_text())]
+            self.assertEqual(names, ["Alice", "GFix0"])
+
+    def test_maintenance_installs_staff_and_motd(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = make_paths(Path(tmp))
+            paths.game_config.parent.mkdir(parents=True, exist_ok=True)
+            paths.game_config.write_text('{"owner": "GFix0"}', encoding="utf-8")
+
+            with mock.patch("gravislib.systemd.is_active", return_value="active"), \
+                 mock.patch.object(actions, "_countdown"), \
+                 mock.patch.object(actions.rcon, "quiet_command", return_value=""), \
+                 mock.patch.object(whitelist, "site_rows", side_effect=self._rows), \
+                 mock.patch.object(health, "players",
+                                   return_value=(2, 64, ["Mod", "Alice"])):
+                result = actions.maintenance({"countdown": 0}, paths)
+
+            state = state_mod.load(paths)
+            self.assertEqual(state["phase"], "maintenance")
+            self.assertEqual(state["whitelist"], "staff")
+            self.assertEqual(result["kicked"], ["Alice"])
+            names = [e["name"] for e in json.loads(paths.whitelist.read_text())]
+            self.assertEqual(names, ["GFix0", "Mod"])
+            self.assertEqual(
+                props.active_motd(paths.props), state["motd"]["maintenance"])
+
+    def test_close_empties_and_stops(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = make_paths(Path(tmp))
+            with mock.patch("gravislib.systemd.is_active", return_value="active"), \
+                 mock.patch.object(actions, "_countdown"), \
+                 mock.patch.object(actions.systemd, "stop"), \
+                 mock.patch.object(actions.systemd, "wait_inactive",
+                                   return_value="inactive"):
+                result = actions.close({"countdown": 0}, paths)
+
+            self.assertEqual(result["service"], "inactive")
+            state = state_mod.load(paths)
+            self.assertEqual(state["phase"], "closed")
+            self.assertEqual(state["whitelist"], "none")
+            self.assertEqual(json.loads(paths.whitelist.read_text()), [])
+            self.assertEqual(
+                props.active_motd(paths.props), state["motd"]["closed"])
+
+    def test_season_opens_and_restarts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = make_paths(Path(tmp))
+            with mock.patch("gravislib.systemd.is_active", return_value="active"), \
+                 mock.patch.object(actions.systemd, "restart"), \
+                 mock.patch.object(actions, "_countdown"), \
+                 mock.patch.object(actions, "_wait_rcon", return_value=True), \
+                 mock.patch.object(actions.health, "preflight",
+                                   return_value={"ok": True, "checks": []}), \
+                 mock.patch.object(whitelist, "site_rows", side_effect=self._rows):
+                result = actions.season_start(
+                    {"countdown": 0, "label": "Season II", "number": 2}, paths)
+
+            state = state_mod.load(paths)
+            self.assertEqual(state["phase"], "open")
+            self.assertEqual(state["whitelist"], "all")
+            self.assertEqual(state["season"]["number"], 2)
+            self.assertEqual(state["season"]["label"], "Season II")
+            self.assertIsNotNone(state["season"]["opened_at"])
+            self.assertEqual(result["whitelist"], 2)
+            self.assertEqual(
+                props.active_motd(paths.props), state["motd"]["open"])
+            season_json = json.loads(paths.season_json.read_text())
+            self.assertEqual(season_json["phase"], "open")
+            self.assertEqual(season_json["label"], "Season II")
 
 
 if __name__ == "__main__":
