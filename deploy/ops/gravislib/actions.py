@@ -133,7 +133,10 @@ def _apply(paths, state, write_motd=True, entries=None):
     """Write whitelist, flags, MOTD and public season.json from *state*."""
     props.enforce_whitelist(paths.props)
     if entries is None:
-        entries, skipped = whitelist.entries_for(state["whitelist"], paths)
+        try:
+            entries, skipped = whitelist.entries_for(state["whitelist"], paths)
+        except whitelist.WhitelistError as exc:
+            raise failed(str(exc)) from exc
     else:
         skipped = []
     whitelist.install(paths, entries)
