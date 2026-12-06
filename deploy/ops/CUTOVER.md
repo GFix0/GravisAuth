@@ -61,8 +61,19 @@ sudo gravisctl send list
 
 ## 4. Deploy the site client, then verify the panel
 
-Deploy the site branch that contains `includes/control.php` and the new
-`/admin/server` (git pull, no server restart). Log in as admin and check:
+Push and deploy the branch that contains `includes/control.php` and the new
+`/admin/server`:
+
+```bash
+# local
+git push origin wasteland-dev:main
+
+# server
+cd /var/www/html
+bash bin/deploy.sh
+```
+
+Log in as admin and check:
 
 - status card shows Online, Season I, whitelist entries;
 - console shows lines and `list` returns output;
