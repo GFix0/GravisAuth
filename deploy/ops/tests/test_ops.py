@@ -186,6 +186,13 @@ class BackupTests(unittest.TestCase):
             self.assertIn("RCON", str(ctx.exception))
             self.assertEqual(backups.list_backups(paths), [])
 
+    def test_delete_rejects_traversal(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = make_paths(Path(tmp))
+            for bad in ("../world", "/etc/passwd", "..", ".hidden"):
+                with self.assertRaises(Exception):
+                    backups.delete(paths, bad, bad)
+
 
 class ConsoleTests(unittest.TestCase):
     def test_clean_command(self):
