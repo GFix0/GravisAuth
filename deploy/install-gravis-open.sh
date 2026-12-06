@@ -43,12 +43,25 @@ sudo -u www-data sudo -n /usr/local/sbin/gravis-open status --json >/dev/null \
 sudo -u www-data sudo -n /usr/local/sbin/gravis-open preflight --json >/dev/null \
     && echo "preflight: ok" \
     || echo "warn: preflight reported a problem (see: gravis-open preflight)"
+sudo -u www-data sudo -n /usr/local/sbin/gravis-open console --json >/dev/null \
+    && echo "console: ok" \
+    || echo "warn: console self-test failed"
+
+printf '{"command":"list"}\n' > "$STATE/console.json"
+chmod 0640 "$STATE/console.json"
+sudo -u www-data sudo -n /usr/local/sbin/gravis-open console-send --json >/dev/null \
+    && echo "console-send: ok" \
+    || echo "warn: console-send self-test failed (server down?)"
+rm -f "$STATE/console.json"
 
 echo
 echo "installed. CLI:"
 echo "  sudo gravis-open status"
 echo "  sudo gravis-open preflight"
 echo "  sudo gravis-open open --countdown 10 --message 'The server is opening!'"
+echo "  sudo gravis-open close --maintenance   # staff only, stays online"
+echo "  sudo gravis-open close                 # stop the server"
+echo "  sudo gravis-open console               # tail the log"
 echo
 echo "The web panel is at /admin/server. To undo:"
 echo "  rm -f /usr/local/sbin/gravis-open /etc/sudoers.d/gravis-open \\"
