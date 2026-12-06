@@ -26,7 +26,8 @@ die() { echo "cpu-split: $*" >&2; exit 1; }
 [ "$(id -u)" -eq 0 ] || die "run this with sudo"
 command -v systemctl >/dev/null || die "systemd is required"
 
-ALL_CPUS=0-$(( $(nproc) - 1 ))
+TOTAL_CPUS=$(nproc --all)
+ALL_CPUS=0-$(( TOTAL_CPUS - 1 ))
 
 if [ "${1:-}" = "--revert" ]; then
     say "revert"
@@ -44,7 +45,7 @@ if [ "${1:-}" = "--revert" ]; then
     exit 0
 fi
 
-[ "$(nproc)" -ge 2 ] || die "need at least two CPUs"
+[ "$TOTAL_CPUS" -ge 2 ] || die "need at least two CPUs"
 [ "$(stat -fc %T /sys/fs/cgroup)" = "cgroup2fs" ] \
     || die "cgroup v2 is required for AllowedCPUs"
 
