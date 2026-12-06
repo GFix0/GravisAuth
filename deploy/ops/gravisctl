@@ -1,0 +1,393 @@
+#!/usr/bin/env python3
+"""``gravisctl`` -- the command line for the Gravis control plane.
+
+Talks to ``gravisd`` over its Unix socket. When the daemon is not running the
+same actions run locally (root only for mutating ones), so the CLI keeps
+working during a daemon upgrade or in an emergency.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import select
+import sys
+import time
+
+for _candidate in (
+    os.environ.get("GRAVIS_LIB"),
+    os.path.dirname(os.path.realpath(__file__)),
+    "/usr/local/lib/gravis",
+):
+    if _candidate and os.path.isdir(os.path.join(_candidate, "gravislib")):
+        sys.path.insert(0, _candidate)
+        break
+
+from gravislib import actions, audit, client, console, state as state_mod  # noqa: E402
+from gravislib.errors import ActionError  # noqa: E402
+from gravislib.fsutil import Busy  # noqa: E402
+from gravislib.paths import PATHS  # noqa: E402
+
+
+def emit(data, as_json=True):
+    if as_json:
+        print(json.dumps(data, indent=2, ensure_ascii=False))
+        return
+    if isinstance(data, dict):
+        for key, value in data.items():
+            print("%-14s %s" % (key, value))
+    else:
+        print(data)
+
+
+def _root() -> bool:
+    return hasattr(os, "geteuid") and os.geteuid() == 0
+
+
+def _call(action: str, data=None, source="cli"):
+    data = dict(data or {})
+    if client.available(PATHS):
+        return client.request(action, data, PATHS)
+    if action in actions.MUTATING:
+        if not _root():
+            raise SystemExit(
+                "gravisctl: run this with sudo (or start gravisd)")
+    try:
+        if action in actions.MUTATING:
+            with state_mod.locked(PATHS):
+                result = actions.run(action, data, PATHS, source=source)
+        else:
+            result = actions.run(action, data, PATHS, source=source)
+    except ActionError as exc:
+        if action in actions.MUTATING:
+            audit.record(action, False, PATHS, os.geteuid(), exc)
+        raise
+    except Busy as exc:
+        raise SystemExit("gravisctl: %s" % exc) from exc
+    if action in actions.MUTATING:
+        audit.record(action, True, PATHS, os.geteuid())
+    return result
+
+
+def cmd_status(args):
+    data = _call("status")
+    if args.json:
+        emit(data)
+        return
+    print("service   : %s" % data["service"])
+    if data["service"] == "active":
+        print("pid       : %s" % data["pid"])
+        print("uptime    : %dm" % (data["uptime_seconds"] // 60))
+    print("version   : %s" % (data["version"] or "unknown"))
+    print("season    : %s (%s)" % (
+        data["season"]["label"], data["season"]["number"]))
+    print("phase     : %s" % data["phase"])
+    print("motd      : %s" % data["motd"])
+    print("players   : %s/%s" % (data["players"], data["max"]))
+    print("whitelist : %s (%s entries)" % (
+        data["whitelist"]["mode"], data["whitelist"]["entries"]))
+    print("disk      : %s GiB free" % data["disk"]["free_gb"])
+    chunky = data.get("chunky") or {}
+    if chunky.get("running"):
+        print("chunky    : %s%% eta %s" % (chunky.get("progress"), chunky.get("eta")))
+    job = data.get("job") or {}
+    if job.get("running"):
+        print("job       : %s (running)" % job["current"]["action"])
+    elif job.get("last"):
+        last = job["last"]
+        print("job       : %s ok=%s" % (last["action"], last["ok"]))
+    if data.get("state_error"):
+        print("state     : %s" % data["state_error"])
+
+
+def cmd_preflight(args):
+    data = _call("preflight")
+    if args.json:
+        emit(data)
+        return
+    marks = {"ok": "ok  ", "warn": "warn", "fail": "FAIL"}
+    for check in data["checks"]:
+        print("[%s] %-22s %s" % (
+            marks.get(check["status"], "?"), check["label"], check["detail"]))
+    print("preflight: %s" % ("passed" if data["ok"] else "blocked"))
+
+
+def _console_read(lines, since):
+    if client.available(PATHS):
+        return client.request("console.read", {"lines": lines, "since": since})
+    return console.read(PATHS, lines, since)
+
+
+def _console_send(command):
+    if client.available(PATHS):
+        return client.request("console.send", {"command": command})
+    return console.send(PATHS, command)
+
+
+def cmd_console(args):
+    data = _console_read(args.lines, None)
+    for line in data.get("lines", []):
+        print(line)
+    sys.stdout.flush()
+    if not args.follow:
+        return
+
+    cursor = data.get("cursor")
+    tail = list(data.get("lines", []))[-50:]
+    try:
+        while True:
+            time.sleep(1)
+            response = _console_read(200, cursor)
+            lines = response.get("lines", [])
+            if cursor is None:
+                # Log fallback: only print what we have not printed already.
+                new = []
+                for line in lines:
+                    if line in tail[-20:]:
+                        continue
+                    new.append(line)
+                lines = new
+                tail = (tail + lines)[-50:]
+            for line in lines:
+                print(line)
+                sys.stdout.flush()
+            cursor = response.get("cursor", cursor)
+
+            if select.select([sys.stdin], [], [], 0)[0]:
+                typed = sys.stdin.readline()
+                if not typed:
+                    break
+                if typed.strip():
+                    try:
+                        _console_send(typed.strip())
+                    except (ActionError, client.ClientError) as exc:
+                        print("! %s" % exc, file=sys.stderr)
+    except KeyboardInterrupt:
+        return
+
+
+def cmd_send(args):
+    command = " ".join(args.command)
+    data = _console_send(command)
+    emit(data, as_json=args.json)
+
+
+def cmd_action(name, args, extra=None):
+    data = dict(extra or {})
+    if getattr(args, "countdown", None) is not None:
+        data["countdown"] = args.countdown
+    if getattr(args, "message", None):
+        data["message"] = args.message
+    result = _call(name, data)
+    emit(result, as_json=args.json)
+
+
+def cmd_motd(args):
+    data = {}
+    if args.open is not None:
+        data["open"] = args.open
+    if args.maintenance is not None:
+        data["maintenance"] = args.maintenance
+    if args.closed is not None:
+        data["closed"] = args.closed
+    if not data:
+        raise SystemExit("gravisctl: give at least one of --open/--maintenance/--closed")
+    emit(_call("motd.save", data), as_json=args.json)
+
+
+def cmd_whitelist(args):
+    emit(_call("whitelist.set", {"mode": args.mode}), as_json=args.json)
+
+
+def cmd_backup(args):
+    if args.backup_command == "create":
+        emit(_call("backup.create", {"label": args.label}), as_json=True)
+    elif args.backup_command == "list":
+        data = _call("backup.list")
+        if getattr(args, "json", False):
+            emit(data)
+            return
+        if not data["backups"]:
+            print("no backups")
+            return
+        print("%-40s %10s  %s" % ("id", "size", "created"))
+        for item in data["backups"]:
+            print("%-40s %10s  %s" % (
+                item["id"], item["size_human"], item["created"]))
+        print("total: %s" % data["total_size"])
+    else:
+        emit(_call("backup.delete", {
+            "id": args.id, "confirm": args.confirm,
+        }), as_json=getattr(args, "json", False))
+
+
+def cmd_chunky(args):
+    if args.chunky_command == "status":
+        data = _call("chunky.status")
+        if args.json:
+            emit(data)
+            return
+        if not data.get("available"):
+            print("chunky: server is not answering")
+        elif data.get("running"):
+            print("chunky: %s%% eta %s rate %s" % (
+                data.get("progress"), data.get("eta"), data.get("rate")))
+        else:
+            print("chunky: idle")
+        return
+    if args.chunky_command == "start":
+        center = args.center
+        if center is None:
+            center = [0, 0]
+        data = _call("chunky.start", {"radius": args.radius, "center": center})
+        emit(data, as_json=args.json)
+        return
+    emit(_call("chunky.%s" % args.chunky_command), as_json=args.json)
+
+
+def cmd_season(args):
+    data = {}
+    if args.countdown is not None:
+        data["countdown"] = args.countdown
+    if args.message:
+        data["message"] = args.message
+    if args.number is not None:
+        data["number"] = args.number
+    if args.label:
+        data["label"] = args.label
+    if args.force:
+        data["force"] = True
+    emit(_call("season.start", data), as_json=args.json)
+
+
+def cmd_wipe(args):
+    if args.confirm != "WIPE":
+        raise SystemExit('gravisctl: --confirm must be exactly "WIPE"')
+    if not args.backup:
+        raise SystemExit("gravisctl: --backup is required for a wipe")
+    if not args.yes:
+        typed = input('This wipes the world. Type "WIPE" to continue: ')
+        if typed.strip() != "WIPE":
+            raise SystemExit("gravisctl: aborted")
+    result = _call("wipe", {"confirm": "WIPE", "backup": True})
+    emit(result, as_json=args.json)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="gravisctl",
+        description="Gravis control plane CLI (gravisd Unix socket)",
+    )
+    parser.add_argument("--json", action="store_true", help="raw JSON output")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    status = sub.add_parser("status")
+    status.add_argument("--json", action="store_true")
+    status.set_defaults(func=cmd_status)
+
+    preflight = sub.add_parser("preflight")
+    preflight.add_argument("--json", action="store_true")
+    preflight.set_defaults(func=cmd_preflight)
+
+    con = sub.add_parser("console", help="attach to the real console")
+    con.add_argument("--lines", type=int, default=100)
+    con.add_argument("--follow", action="store_true")
+    con.set_defaults(func=cmd_console)
+
+    send = sub.add_parser("send", help="run one console command")
+    send.add_argument("command", nargs="+")
+    send.add_argument("--json", action="store_true")
+    send.set_defaults(func=cmd_send)
+
+    def with_countdown(name, help_text):
+        item = sub.add_parser(name, help=help_text)
+        item.add_argument("--countdown", type=int, default=10)
+        item.add_argument("--message", default=None)
+        item.add_argument("--json", action="store_true")
+        item.set_defaults(func=lambda args, n=name: cmd_action(n, args))
+        return item
+
+    def with_message(name, help_text):
+        item = sub.add_parser(name, help=help_text)
+        item.add_argument("--message", default=None)
+        item.add_argument("--json", action="store_true")
+        item.set_defaults(func=lambda args, n=name: cmd_action(n, args))
+        return item
+
+    with_message("open", "restore the whitelist (no MOTD change)")
+    with_countdown("maintenance", "staff whitelist + maintenance MOTD + kick")
+    with_countdown("close", "close the server")
+    with_countdown("restart", "restart the server")
+
+    season = sub.add_parser("season", help="open a season")
+    season.add_argument("--countdown", type=int, default=10)
+    season.add_argument("--message", default=None)
+    season.add_argument("--number", type=int, default=None)
+    season.add_argument("--label", default=None)
+    season.add_argument("--force", action="store_true")
+    season.add_argument("--json", action="store_true")
+    season.set_defaults(func=cmd_season)
+
+    motd = sub.add_parser("motd", help="save the MOTDs")
+    motd.add_argument("--open", default=None)
+    motd.add_argument("--maintenance", default=None)
+    motd.add_argument("--closed", default=None)
+    motd.add_argument("--json", action="store_true")
+    motd.set_defaults(func=cmd_motd)
+
+    whitelist = sub.add_parser("whitelist", help="set the whitelist mode")
+    whitelist.add_argument("mode", choices=["none", "staff", "all"])
+    whitelist.add_argument("--json", action="store_true")
+    whitelist.set_defaults(func=cmd_whitelist)
+
+    backup = sub.add_parser("backup", help="world archives")
+    backup_sub = backup.add_subparsers(dest="backup_command", required=True)
+    create = backup_sub.add_parser("create")
+    create.add_argument("--label", default=None)
+    backup_sub.add_parser("list").add_argument("--json", action="store_true")
+    delete = backup_sub.add_parser("delete")
+    delete.add_argument("id")
+    delete.add_argument("--confirm", required=True)
+    backup.set_defaults(func=cmd_backup)
+
+    chunky = sub.add_parser("chunky", help="pregeneration")
+    chunky_sub = chunky.add_subparsers(dest="chunky_command", required=True)
+    chunky_status = chunky_sub.add_parser("status")
+    chunky_status.add_argument("--json", action="store_true")
+    chunky_start = chunky_sub.add_parser("start")
+    chunky_start.add_argument("--radius", type=int, default=10000)
+    chunky_start.add_argument("--center", type=int, nargs=2, default=None)
+    chunky_start.add_argument("--json", action="store_true")
+    chunky_sub.add_parser("pause").add_argument("--json", action="store_true")
+    chunky_sub.add_parser("cancel").add_argument("--json", action="store_true")
+    chunky.set_defaults(func=cmd_chunky)
+
+    wipe = sub.add_parser("wipe", help="archive and replace the world")
+    wipe.add_argument("--confirm", required=True)
+    wipe.add_argument("--backup", action="store_true")
+    wipe.add_argument("--yes", action="store_true")
+    wipe.add_argument("--json", action="store_true")
+    wipe.set_defaults(func=cmd_wipe)
+
+    return parser
+
+
+def main(argv=None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    try:
+        args.func(args)
+    except client.ClientError as exc:
+        print("gravisctl: %s" % exc, file=sys.stderr)
+        return 1
+    except ActionError as exc:
+        print("gravisctl: %s" % exc, file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        return 130
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

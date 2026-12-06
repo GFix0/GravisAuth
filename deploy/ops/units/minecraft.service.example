@@ -1,0 +1,26 @@
+# Target unit for the cutover. Keep the existing Java flags from the live unit;
+# only wrap the ExecStart with the supervisor and add the console group.
+#
+#   ExecStart=/usr/local/sbin/gravis-supervisor -- /usr/bin/java <flags> -jar server.jar nogui
+#
+# The supervisor returns 75 after a console `restart`, so Restart=on-failure
+# brings the server back. A normal `stop` exits 0 and stays down.
+
+[Unit]
+Description=Gravis Minecraft server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=minecraft
+Group=gravis-console
+WorkingDirectory=/opt/minecraft
+ExecStart=/usr/local/sbin/gravis-supervisor -- /usr/bin/java @JAVA_ARGS@
+Restart=on-failure
+RestartSec=10
+SuccessExitStatus=0
+TimeoutStopSec=120
+
+[Install]
+WantedBy=multi-user.target

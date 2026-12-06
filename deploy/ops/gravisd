@@ -1,0 +1,21 @@
+#!/usr/bin/env python3
+"""Entry point for the Gravis control daemon."""
+
+from __future__ import annotations
+
+import os
+import sys
+
+for _candidate in (
+    os.environ.get("GRAVIS_LIB"),
+    os.path.dirname(os.path.realpath(__file__)),
+    "/usr/local/lib/gravis",
+):
+    if _candidate and os.path.isdir(os.path.join(_candidate, "gravislib")):
+        sys.path.insert(0, _candidate)
+        break
+
+from gravislib.daemon import main  # noqa: E402
+
+if __name__ == "__main__":
+    sys.exit(main())

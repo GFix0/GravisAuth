@@ -1,0 +1,412 @@
+#!/usr/bin/env python3
+"""Gravis console supervisor.
+
+This is the ``ExecStart`` of the minecraft unit. It runs the Java server under a
+PTY, keeps a ring buffer and a log, and exposes the real console on
+``/run/gravis/console.sock``. ``gravisd`` proxies that socket for the web panel;
+``gravisctl console`` attaches to it directly.
+
+    gravis-supervisor [--] /usr/bin/java -Xmx... -jar server.jar nogui
+
+Exit code 75 is returned when the console asked for a restart, so the unit's
+``Restart=on-failure`` brings the server back. A normal ``stop`` exits 0.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import pty
+import re
+import select
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import threading
+import time
+from collections import deque
+from pathlib import Path
+
+for _candidate in (
+    os.environ.get("GRAVIS_LIB"),
+    os.path.dirname(os.path.realpath(__file__)),
+    "/usr/local/lib/gravis",
+):
+    if _candidate and os.path.isdir(os.path.join(_candidate, "gravislib")):
+        sys.path.insert(0, _candidate)
+        break
+
+from gravislib.paths import PATHS, SUPERVISOR_EXIT_RESTART  # noqa: E402
+from gravislib.util import now_iso  # noqa: E402
+
+ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+MAX_LINE = 4000
+RING = 5000
+LOG_LIMIT = 20 * 1024 * 1024
+
+
+class Ring:
+    def __init__(self, size: int = RING):
+        self._lines = deque(maxlen=size)
+        self._seq = 0
+        self._lock = threading.Lock()
+
+    def append(self, text: str) -> int:
+        with self._lock:
+            self._seq += 1
+            self._lines.append((self._seq, text))
+            return self._seq
+
+    def read(self, since, lines: int) -> dict:
+        with self._lock:
+            if since is None:
+                selected = list(self._lines)[-lines:]
+            else:
+                selected = [item for item in self._lines if item[0] > since]
+                selected = selected[-lines:]
+            cursor = selected[-1][0] if selected else self._seq
+        return {
+            "lines": [text for _seq, text in selected],
+            "cursor": cursor,
+            "running": True,
+        }
+
+    @property
+    def seq(self) -> int:
+        with self._lock:
+            return self._seq
+
+
+class LogFile:
+    def __init__(self, path: Path):
+        self.path = path
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._handle = None
+        self._lock = threading.Lock()
+        self._open()
+
+    def _open(self):
+        try:
+            self._handle = open(self.path, "a", encoding="utf-8", errors="replace")
+        except OSError:
+            self._handle = None
+
+    def write(self, text: str):
+        with self._lock:
+            if self._handle is None:
+                return
+            try:
+                self._handle.write(text + "\n")
+                self._handle.flush()
+                if self._handle.tell() > LOG_LIMIT:
+                    self._rotate()
+            except OSError:
+                pass
+
+    def _rotate(self):
+        try:
+            self._handle.close()
+        except OSError:
+            pass
+        try:
+            os.replace(self.path, str(self.path) + ".1")
+        except OSError:
+            pass
+        self._open()
+
+
+class Supervisor:
+    def __init__(self, command: list):
+        self.command = command
+        self.paths = PATHS
+        self.ring = Ring()
+        self.log = LogFile(self.paths.console_log)
+        self.master = None
+        self.child = None
+        self.started_at = now_iso()
+        self.stopping = threading.Event()
+        self.restart_requested = False
+        self._write_lock = threading.Lock()
+        self._partial = b""
+        self._server = None
+
+    # -- console io -------------------------------------------------------
+    def _write_master(self, text: str) -> bool:
+        if self.master is None:
+            return False
+        with self._write_lock:
+            try:
+                os.write(self.master, text.encode("utf-8"))
+                return True
+            except OSError:
+                return False
+
+    def _handle_output(self, data: bytes) -> None:
+        self._partial += data
+        while True:
+            positions = [
+                pos for pos in (self._partial.find(b"\n"),
+                                self._partial.find(b"\r"))
+                if pos >= 0
+            ]
+            if not positions:
+                break
+            cut = min(positions)
+            raw, self._partial = self._partial[:cut], self._partial[cut + 1:]
+            if raw.strip():
+                self._emit(raw)
+        if len(self._partial) > 65536:
+            raw, self._partial = self._partial, b""
+            self._emit(raw)
+
+    def _emit(self, raw: bytes) -> None:
+        text = ANSI_RE.sub("", raw.decode("utf-8", "replace").rstrip())
+        if not text:
+            return
+        self.ring.append(text[:MAX_LINE])
+        self.log.write(text[:MAX_LINE])
+
+    # -- socket -----------------------------------------------------------
+    def _peer_allowed(self, conn) -> bool:
+        try:
+            import struct
+
+            creds = conn.getsockopt(
+                socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i")
+            )
+            _pid, uid, gid = struct.unpack("3i", creds)
+        except (AttributeError, OSError, struct.error):
+            return False
+        return uid in (0, os.getuid()) or gid == os.getgid()
+
+    def _serve_socket(self):
+        try:
+            self._serve_socket_loop()
+        except Exception as exc:  # noqa: BLE001 - keep the console alive
+            print("gravis-supervisor: console socket failed: %s" % exc,
+                  file=sys.stderr)
+            self._write_state(error="console: %s" % exc)
+
+    def _serve_socket_loop(self):
+        path = self.paths.console_socket
+        try:
+            path.unlink()
+        except FileNotFoundError:
+            pass
+        except OSError:
+            pass
+        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            sock.bind(str(path))
+        except OSError as exc:
+            print("gravis-supervisor: cannot bind %s: %s" % (path, exc),
+                  file=sys.stderr)
+            self._write_state(error=str(exc))
+            return
+        sock.listen(8)
+        try:
+            os.chmod(path, 0o660)
+            try:
+                shutil.chown(path, os.getuid(), "gravis-console")
+            except (LookupError, OSError, NotImplementedError):
+                pass
+        except OSError:
+            pass
+        self._server = sock
+        while not self.stopping.is_set():
+            try:
+                conn, _ = sock.accept()
+            except OSError:
+                break
+            threading.Thread(
+                target=self._handle_client, args=(conn,), daemon=True
+            ).start()
+        try:
+            sock.close()
+        except OSError:
+            pass
+        try:
+            path.unlink()
+        except OSError:
+            pass
+
+    def _handle_client(self, conn):
+        try:
+            conn.settimeout(5)
+            chunks = []
+            size = 0
+            while True:
+                chunk = conn.recv(4096)
+                if not chunk:
+                    break
+                size += len(chunk)
+                if size > 65536:
+                    break
+                chunks.append(chunk)
+                if b"\n" in chunk:
+                    break
+            request = json.loads(b"".join(chunks).decode("utf-8", "replace").strip())
+            if not self._peer_allowed(conn):
+                response = {"ok": False, "error": "forbidden"}
+            else:
+                response = self._dispatch(request)
+            conn.sendall((json.dumps(response, ensure_ascii=False) + "\n").encode())
+        except (OSError, ValueError):
+            pass
+        finally:
+            try:
+                conn.close()
+            except OSError:
+                pass
+
+    def _dispatch(self, request: dict) -> dict:
+        op = str(request.get("op") or "")
+        if op == "read":
+            lines = request.get("lines", 150)
+            try:
+                lines = max(1, min(int(lines), 1000))
+            except (TypeError, ValueError):
+                lines = 150
+            since = request.get("since")
+            if since is not None:
+                try:
+                    since = int(since)
+                except (TypeError, ValueError):
+                    since = None
+            return {"ok": True, "data": self.ring.read(since, lines)}
+
+        if op == "write":
+            command = str(request.get("command") or "").strip()
+            if not command:
+                return {"ok": False, "error": "empty command"}
+            if command.startswith("/"):
+                command = command[1:].lstrip()
+            head = command.split(" ", 1)[0].lower()
+            if head == "restart":
+                self.restart_requested = True
+            if head == "stop":
+                self.stopping.set()
+            if not self._write_master(command + "\n"):
+                return {"ok": False, "error": "console is closed"}
+            self._emit(("[console] " + command).encode("utf-8"))
+            return {"ok": True, "data": {"sent": True, "command": command}}
+
+        if op == "status":
+            return {"ok": True, "data": {
+                "running": self.child is not None and self.child.poll() is None,
+                "child": self.child.pid if self.child else None,
+                "started_at": self.started_at,
+                "cursor": self.ring.seq,
+                "restart_requested": self.restart_requested,
+            }}
+
+        return {"ok": False, "error": "unknown op"}
+
+    # -- lifecycle --------------------------------------------------------
+    def _write_state(self, **extra):
+        data = {
+            "pid": os.getpid(),
+            "child": self.child.pid if self.child else None,
+            "started_at": self.started_at,
+            "updated_at": now_iso(),
+            "restart_requested": self.restart_requested,
+        }
+        data.update(extra)
+        try:
+            self.paths.supervisor_state.write_text(
+                json.dumps(data, indent=2) + "\n", encoding="utf-8"
+            )
+        except OSError:
+            pass
+
+    def run(self) -> int:
+        master, slave = pty.openpty()
+        self.master = master
+        self.child = subprocess.Popen(
+            self.command,
+            stdin=slave,
+            stdout=slave,
+            stderr=slave,
+            start_new_session=True,
+            close_fds=True,
+            cwd=str(self.paths.mc),
+        )
+        os.close(slave)
+        self._write_state()
+
+        threading.Thread(target=self._serve_socket, daemon=True).start()
+
+        def on_signal(signum, frame):  # noqa: ARG001
+            self.stopping.set()
+            self._write_master("stop\n")
+
+        signal.signal(signal.SIGTERM, on_signal)
+        signal.signal(signal.SIGINT, on_signal)
+
+        deadline = None
+        while True:
+            if self.stopping.is_set() and deadline is None:
+                deadline = time.time() + 60
+            if deadline is not None and time.time() > deadline:
+                try:
+                    self.child.terminate()
+                except OSError:
+                    pass
+                deadline = time.time() + 15
+                if time.time() > deadline:
+                    try:
+                        self.child.kill()
+                    except OSError:
+                        pass
+                    break
+
+            try:
+                ready, _, _ = select.select([master], [], [], 0.5)
+            except (OSError, ValueError):
+                break
+            if master in ready:
+                try:
+                    data = os.read(master, 65536)
+                except OSError:
+                    data = b""
+                if data:
+                    self._handle_output(data)
+
+            code = self.child.poll()
+            if code is not None:
+                try:
+                    while True:
+                        data = os.read(master, 65536)
+                        if not data:
+                            break
+                        self._handle_output(data)
+                except OSError:
+                    pass
+                break
+
+        code = self.child.wait()
+        try:
+            os.close(master)
+        except OSError:
+            pass
+        self.master = None
+
+        final = SUPERVISOR_EXIT_RESTART if self.restart_requested else code
+        self._write_state(exit_code=code, supervisor_exit=final)
+        return final
+
+
+def main() -> int:
+    args = sys.argv[1:]
+    if args and args[0] == "--":
+        args = args[1:]
+    if not args:
+        print("gravis-supervisor: no command given", file=sys.stderr)
+        return 2
+    return Supervisor(args).run()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,26 @@
+[Unit]
+Description=Gravis control daemon
+Documentation=file:/usr/local/lib/gravis/README.md
+After=network.target
+
+[Service]
+Type=simple
+User=root
+Group=root
+ExecStart=/usr/local/sbin/gravisd
+Restart=always
+RestartSec=3
+RuntimeDirectory=gravis
+RuntimeDirectoryMode=0775
+RuntimeDirectoryPreserve=yes
+StateDirectory=gravis
+StateDirectoryMode=0750
+ReadWritePaths=/opt/minecraft /var/lib/gravis /run/gravis /var/www/html/public
+ProtectSystem=full
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
