@@ -130,14 +130,18 @@ def _phase_key(state):
     return "closed" if state["phase"] == "pregen" else state["phase"]
 
 
+def _entries_for(mode, paths):
+    try:
+        return whitelist.entries_for(mode, paths)
+    except whitelist.WhitelistError as exc:
+        raise failed(str(exc)) from exc
+
+
 def _apply(paths, state, write_motd=True, entries=None):
     """Write whitelist, flags, MOTD and public season.json from *state*."""
     props.enforce_whitelist(paths.props)
     if entries is None:
-        try:
-            entries, skipped = whitelist.entries_for(state["whitelist"], paths)
-        except whitelist.WhitelistError as exc:
-            raise failed(str(exc)) from exc
+        entries, skipped = _entries_for(state["whitelist"], paths)
     else:
         skipped = []
     whitelist.install(paths, entries)
@@ -251,7 +255,7 @@ def maintenance(data, paths: Paths = PATHS, source="api"):
     message = _message(data, DEFAULT_MAINTENANCE_MESSAGE)
     state = state_mod.load(paths)
 
-    entries, skipped = whitelist.entries_for("staff", paths)
+    entries, skipped = _entries_for("staff", paths)
     if not entries:
         raise failed("the staff whitelist would be empty")
 
@@ -387,7 +391,7 @@ def whitelist_set(data, paths: Paths = PATHS, source="api"):
     if mode not in state_mod.WHITELIST_MODES:
         raise invalid("mode must be one of: "
                       + ", ".join(state_mod.WHITELIST_MODES))
-    entries, skipped = whitelist.entries_for(mode, paths)
+    entries, skipped = _entries_for(mode, paths)
     whitelist.install(paths, entries)
     props.enforce_whitelist(paths.props)
 
