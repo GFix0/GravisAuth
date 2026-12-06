@@ -221,6 +221,7 @@ class Handler(socketserver.StreamRequestHandler):
 
         if not self._allowed(uid, gid):
             LOG.warning("denied uid=%s gid=%s action=%s", uid, gid, action)
+            audit.record("denied", False, self.server.paths, uid, action)
             self._reply(_error(
                 request_id, "forbidden",
                 "this socket is only for root and www-data",
@@ -248,6 +249,9 @@ class Handler(socketserver.StreamRequestHandler):
             self._reply({"id": request_id, "ok": True, "data": result,
                          "error": None})
         except ActionError as exc:
+            if action not in actions.MUTATING:
+                audit.record(action or "unknown", False,
+                             server.paths, uid, exc)
             self._reply(_error(request_id, exc.code, str(exc)))
         except Busy as exc:
             self._reply(_error(request_id, "busy", str(exc)))
