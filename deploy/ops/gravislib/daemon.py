@@ -45,6 +45,11 @@ class Jobs:
         self._lock = threading.Lock()
         self._job = None
         self._last = None
+        self._stopping = False
+
+    def begin_shutdown(self) -> None:
+        with self._lock:
+            self._stopping = True
 
     def snapshot(self) -> dict:
         with self._lock:
@@ -58,6 +63,8 @@ class Jobs:
 
     def submit(self, action: str, data: dict, peer_uid) -> dict:
         with self._lock:
+            if self._stopping:
+                raise busy("the daemon is shutting down")
             if self._job is not None:
                 raise busy()
             self._job = {
@@ -75,6 +82,8 @@ class Jobs:
         return {"accepted": True, "action": action, "job": job}
 
     def run_sync(self, action: str, data: dict, peer_uid):
+        if self._stopping and action in actions.MUTATING:
+            raise busy("the daemon is shutting down")
         self._enter(action, peer_uid)
         ok, error = False, None
         try:
@@ -369,6 +378,7 @@ def main(argv=None) -> int:
 
         def shutdown(signum, frame):  # noqa: ARG001
             LOG.info("signal %s, stopping", signum)
+            server.jobs.begin_shutdown()
             target = stop_when_idle if server.jobs.busy() else server.shutdown
             threading.Thread(target=target, daemon=True).start()
 
