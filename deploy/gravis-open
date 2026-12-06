@@ -1,27 +1,31 @@
 #!/usr/bin/env python3
 """Gravis SMP - opening, maintenance and console control.
 
-    gravis-open status [--json]        service, players, version, whitelist
+    gravis-open status [--json]        service, players, MOTD, whitelist
     gravis-open preflight [--json]     checks that must pass before opening
-    sudo gravis-open open [--countdown 10] [--message TEXT] [--dry-run]
+    sudo gravis-open open [--message TEXT]
+                                      restore the full whitelist only
+    sudo gravis-open season [--countdown 10] [--message TEXT] [--dry-run]
+                                      whitelist + open MOTD + restart
     sudo gravis-open close [--maintenance] [--countdown 10] [--message TEXT]
-    sudo gravis-open close --dry-run   show what close would do
+    sudo gravis-open restart [--countdown 10] [--message TEXT]
     sudo gravis-open console [--json]  tail of logs/latest.log
     sudo gravis-open console-send [--json]   send /var/lib/gravis-open/console.json
 
-Open rebuilds the whitelist from the site database (verified accounts only),
-backs up the old whitelist, sets the MOTD, announces a countdown in game and
-restarts the server. Close stops the server; `close --maintenance` instead
-locks the whitelist to staff (site roles admin/support plus the configured
-owner) and kicks everyone else, without stopping it. Console-send executes
-one RCON command from the request file.
+`open` is the "after maintenance" action: it rebuilds the whitelist from
+verified site accounts and reloads (or starts) the server, but does not
+touch the MOTD or restart a running server. `season` is the full opening:
+it additionally writes the open MOTD, announces and restarts. `close`
+stops; `close --maintenance` locks to staff (site roles admin/support plus
+the configured owner) and kicks everyone else. Console-send executes one
+RCON command from the request file.
 
 The web panel does not pass arguments: it starts gravis-open.service, which
 runs `gravis-open web-run` and reads /var/lib/gravis-open/request.json.
-Console commands go through console.json the same way.
+The panel also writes the two MOTDs to /var/lib/gravis-open/motd.json.
 
-Optional /etc/gravis/open.env:
-    OPEN_MOTD='§6§lGravis§r\\n§5Season 5'
+Optional /etc/gravis/open.env (fallback when motd.json has no value):
+    OPEN_MOTD='§6§lGravis§r\\n§5Season I'
     OPEN_MESSAGE='The server is opening!'
     OPEN_LOCKDOWN_EXTRA='GFix0,SomeOtherName'
 """
@@ -53,15 +57,21 @@ LATEST_LOG = MC / "logs" / "latest.log"
 BACKUPS = MC / "backups"
 RCON_SCRIPT = MC / "scripts" / "rcon.py"
 
-DEFAULT_MOTD = "§6§lGravis§r\\n§5The server is open"
+DEFAULT_MOTD = "§6§lGravis§r\\n§5Season I"
 DEFAULT_MAINTENANCE_MOTD = "§6§lGravis§r\\n§5Maintenance"
 DEFAULT_MESSAGE = "The server is opening!"
+DEFAULT_UNLOCK_MESSAGE = "The server is open."
 DEFAULT_CLOSE_MESSAGE = "The server is closing."
 DEFAULT_MAINTENANCE_MESSAGE = "The server is going into maintenance."
+DEFAULT_RESTART_MESSAGE = "The server is restarting."
+DEFAULT_SEASON_MESSAGE = "A new season is starting!"
 DEFAULT_OWNER = "GFix0"
 COUNTDOWNS = (0, 10, 20, 30, 60)
-HELPER_VERSION = 2
-CAPABILITIES = ("open", "maintenance", "stop", "console")
+HELPER_VERSION = 3
+CAPABILITIES = (
+    "open", "unlock", "season", "maintenance",
+    "stop", "restart", "console", "motd",
+)
 NAME_RE = re.compile(r"^[A-Za-z0-9_]{1,16}$")
 UUID_NS = uuid.UUID("6ba7b810-9dad-11d1-80b4-00c04fd430c8")
 UUID_SELF_TEST = ("gfix.dev:gravis:2", "834f3c64-7f52-50d7-b655-5e23564afb96")
@@ -381,12 +391,45 @@ def env_config():
     return config
 
 
-def motd() -> str:
-    return env_config().get("OPEN_MOTD", DEFAULT_MOTD)
+def clean_motd(value) -> str:
+    text = re.sub(r"[\x00-\x1f\x7f]", "", str(value))
+    return text.strip()[:128]
+
+
+def motd_settings():
+    try:
+        data = json.loads(read_text_nofollow(STATE / "motd.json"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def open_motd() -> str:
+    custom = motd_settings().get("open")
+    if isinstance(custom, str) and custom.strip():
+        return clean_motd(custom)
+    return clean_motd(env_config().get("OPEN_MOTD", DEFAULT_MOTD))
 
 
 def maintenance_motd() -> str:
-    return env_config().get("MAINTENANCE_MOTD", DEFAULT_MAINTENANCE_MOTD)
+    custom = motd_settings().get("maintenance")
+    if isinstance(custom, str) and custom.strip():
+        return clean_motd(custom)
+    return clean_motd(
+        env_config().get("MAINTENANCE_MOTD", DEFAULT_MAINTENANCE_MOTD)
+    )
+
+
+def active_motd() -> str:
+    try:
+        for line in PROPS.read_text(
+            encoding="utf-8", errors="replace"
+        ).splitlines():
+            if line.startswith("motd="):
+                return line.split("=", 1)[1]
+    except OSError:
+        pass
+    return ""
 
 
 def default_message() -> str:
@@ -465,6 +508,11 @@ def status_data():
                     "state": opening},
         "helper_version": HELPER_VERSION,
         "capabilities": list(CAPABILITIES),
+        "motd": active_motd(),
+        "motd_config": {
+            "open": open_motd(),
+            "maintenance": maintenance_motd(),
+        },
         "last_opening": last,
     }
 
@@ -568,6 +616,7 @@ def print_preflight(data) -> None:
 
 
 def update_motd(value: str) -> None:
+    value = clean_motd(value)
     st = PROPS.stat()
     lines = PROPS.read_text(
         encoding="utf-8", errors="replace"
@@ -671,8 +720,8 @@ def acquire_lock():
     return lock
 
 
-def do_open(countdown: int, message: str, dry_run: bool, force: bool,
-            source: str) -> int:
+def do_season(countdown: int, message: str, dry_run: bool, force: bool,
+              source: str) -> int:
     if not dry_run:
         require_root()
         acquire_lock()
@@ -700,7 +749,7 @@ def do_open(countdown: int, message: str, dry_run: bool, force: bool,
         len(entries),
         (", skipped: " + ", ".join(skipped)) if skipped else "",
     ))
-    log("motd: %s" % motd())
+    log("motd: %s" % open_motd())
     log("countdown: %ds, message: %s" % (countdown, message))
 
     if dry_run:
@@ -711,7 +760,7 @@ def do_open(countdown: int, message: str, dry_run: bool, force: bool,
     log("backup: %s" % backup)
 
     install_whitelist(entries)
-    update_motd(motd())
+    update_motd(open_motd())
     log("whitelist and motd installed")
 
     before = players()
@@ -743,7 +792,7 @@ def do_open(countdown: int, message: str, dry_run: bool, force: bool,
         "source": source,
         "message": message,
         "countdown": countdown,
-        "motd": motd(),
+        "motd": open_motd(),
         "whitelist": len(entries),
         "skipped": skipped,
         "players_before": before[0] if before else 0,
@@ -778,6 +827,82 @@ def write_result(result) -> None:
         "root",
         "www-data",
     )
+
+
+def do_unlock(message: str, source: str) -> int:
+    """Restore the full whitelist and let players in.
+
+    Deliberately does not touch the MOTD, restart a running server or
+    change anything else: after maintenance (or a plain stop) this is the
+    "just open it" action. A stopped server is started.
+    """
+    require_root()
+    acquire_lock()
+
+    started = time.time()
+    state = service_state()
+
+    try:
+        entries, skipped = build_whitelist(site_players())
+    except Exception as exc:                     # noqa: BLE001
+        die("cannot build the whitelist: %s" % exc)
+
+    if not entries:
+        die("the whitelist would be empty; refusing to open")
+
+    backup = backup_state()
+    log("backup: %s" % backup)
+    install_whitelist(entries)
+    log("whitelist: %d entries%s" % (
+        len(entries),
+        (", skipped: " + ", ".join(skipped)) if skipped else "",
+    ))
+
+    announce = "tellraw @a " + json.dumps(
+        {"text": "[Gravis] " + message, "color": "gold"}
+    )
+
+    if state == "active":
+        rcon("whitelist reload")
+        rcon(announce)
+        up = True
+    else:
+        log("server is %s; starting it" % state)
+        try:
+            proc = run(["systemctl", "start", "minecraft"], timeout=180)
+            if proc.returncode != 0:
+                log("systemctl returned %d: %s" % (
+                    proc.returncode,
+                    (proc.stderr or proc.stdout).strip()[:200],
+                ))
+        except subprocess.TimeoutExpired:
+            log("systemctl start did not return within 180s")
+        up = wait_for_rcon()
+        if up:
+            rcon(announce)
+
+    result = {
+        "time": now_iso(),
+        "ok": up,
+        "mode": "unlock",
+        "source": source,
+        "message": message,
+        "whitelist": len(entries),
+        "skipped": skipped,
+        "players_before": 0,
+        "duration_seconds": int(time.time() - started),
+        "backup": str(backup),
+        "service": service_state(),
+        "version": running_version(),
+    }
+    write_result(result)
+
+    log("server %s in %ds (whitelist %d)" % (
+        "opened" if up else "did NOT answer",
+        result["duration_seconds"],
+        len(entries),
+    ))
+    return 0 if up else 1
 
 
 def do_maintenance(countdown: int, message: str, dry_run: bool, force: bool,
@@ -935,6 +1060,60 @@ def do_stop(countdown: int, message: str, dry_run: bool, source: str) -> int:
     return 0 if ok else 1
 
 
+def do_restart(countdown: int, message: str, dry_run: bool,
+               source: str) -> int:
+    if not dry_run:
+        require_root()
+        acquire_lock()
+
+    started = time.time()
+    state = service_state()
+    log("service is %s" % state)
+    log("countdown: %ds, message: %s" % (countdown, message))
+
+    if dry_run:
+        log("dry run; nothing changed")
+        return 0
+
+    if state == "active":
+        announce_and_countdown(countdown, message, "RESTARTING", "yellow")
+        command = "restart"
+    else:
+        command = "start"
+
+    try:
+        proc = run(["systemctl", command, "minecraft"], timeout=180)
+        if proc.returncode != 0:
+            log("systemctl returned %d: %s" % (
+                proc.returncode,
+                (proc.stderr or proc.stdout).strip()[:200],
+            ))
+    except subprocess.TimeoutExpired:
+        log("systemctl did not return within 180s")
+
+    up = wait_for_rcon()
+
+    result = {
+        "time": now_iso(),
+        "ok": up,
+        "mode": "restart",
+        "source": source,
+        "message": message,
+        "countdown": countdown,
+        "players_before": 0,
+        "duration_seconds": int(time.time() - started),
+        "service": service_state(),
+        "version": running_version(),
+    }
+    write_result(result)
+
+    log("server %s in %ds" % (
+        "restarted" if up else "did NOT answer",
+        result["duration_seconds"],
+    ))
+    return 0 if up else 1
+
+
 def console_data(lines: int = 150):
     text = ""
     try:
@@ -1006,18 +1185,25 @@ def read_request():
     except (OSError, ValueError):
         data = {}
 
-    mode = str(data.get("mode") or "open").lower()
-    if mode not in ("open", "maintenance", "stop"):
-        mode = "open"
+    mode = str(data.get("mode") or "season").lower()
+
+    # Older panels sent "open" for the full opening sequence.
+    if mode == "open":
+        mode = "season"
+
+    if mode not in ("unlock", "season", "maintenance", "stop", "restart"):
+        mode = "season"
 
     countdown = data.get("countdown", 10)
     if countdown not in COUNTDOWNS:
         countdown = 10
 
     fallback = {
-        "open": default_message(),
+        "unlock": DEFAULT_UNLOCK_MESSAGE,
+        "season": default_message(),
         "maintenance": DEFAULT_MAINTENANCE_MESSAGE,
         "stop": DEFAULT_CLOSE_MESSAGE,
+        "restart": DEFAULT_RESTART_MESSAGE,
     }[mode]
 
     message = sanitize_message(
@@ -1037,12 +1223,27 @@ def main() -> int:
     preflight = sub.add_parser("preflight", help="checks before opening")
     preflight.add_argument("--json", action="store_true")
 
-    opening = sub.add_parser("open", help="open the server")
-    opening.add_argument("--countdown", type=int, default=10,
-                         choices=COUNTDOWNS)
+    opening = sub.add_parser(
+        "open", help="open the server after maintenance (whitelist only)"
+    )
     opening.add_argument("--message", default=None)
-    opening.add_argument("--dry-run", action="store_true")
-    opening.add_argument("--force", action="store_true")
+
+    season = sub.add_parser(
+        "season", help="start a new season (whitelist, open MOTD, restart)"
+    )
+    season.add_argument("--countdown", type=int, default=10,
+                        choices=COUNTDOWNS)
+    season.add_argument("--message", default=None)
+    season.add_argument("--dry-run", action="store_true")
+    season.add_argument("--force", action="store_true")
+
+    restart = sub.add_parser(
+        "restart", help="restart to apply the current MOTD"
+    )
+    restart.add_argument("--countdown", type=int, default=10,
+                         choices=COUNTDOWNS)
+    restart.add_argument("--message", default=None)
+    restart.add_argument("--dry-run", action="store_true")
 
     closing = sub.add_parser("close", help="close the server")
     closing.add_argument("--maintenance", action="store_true",
@@ -1083,10 +1284,22 @@ def main() -> int:
 
     if args.command == "open":
         message = sanitize_message(
+            args.message or "", DEFAULT_UNLOCK_MESSAGE
+        )
+        return do_unlock(message, "cli")
+
+    if args.command == "season":
+        message = sanitize_message(
             args.message or "", default_message()
         )
-        return do_open(args.countdown, message, args.dry_run,
-                       args.force, "cli")
+        return do_season(args.countdown, message, args.dry_run,
+                         args.force, "cli")
+
+    if args.command == "restart":
+        message = sanitize_message(
+            args.message or "", DEFAULT_RESTART_MESSAGE
+        )
+        return do_restart(args.countdown, message, args.dry_run, "cli")
 
     if args.command == "close":
         if args.maintenance:
@@ -1115,11 +1328,15 @@ def main() -> int:
     if args.command == "web-run":
         require_root()
         mode, countdown, message = read_request()
+        if mode == "unlock":
+            return do_unlock(message, "web")
         if mode == "maintenance":
             return do_maintenance(countdown, message, False, False, "web")
         if mode == "stop":
             return do_stop(countdown, message, False, "web")
-        return do_open(countdown, message, False, False, "web")
+        if mode == "restart":
+            return do_restart(countdown, message, False, "web")
+        return do_season(countdown, message, False, False, "web")
 
     return 2
 

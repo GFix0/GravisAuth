@@ -58,9 +58,11 @@ echo
 echo "installed. CLI:"
 echo "  sudo gravis-open status"
 echo "  sudo gravis-open preflight"
-echo "  sudo gravis-open open --countdown 10 --message 'The server is opening!'"
+echo "  sudo gravis-open open                  # unlock after maintenance (whitelist only)"
+echo "  sudo gravis-open season --countdown 10 # full season opening"
 echo "  sudo gravis-open close --maintenance   # staff only, stays online"
 echo "  sudo gravis-open close                 # stop the server"
+echo "  sudo gravis-open restart               # apply the current MOTD"
 echo "  sudo gravis-open console               # tail the log"
 echo
 echo "The web panel is at /admin/server. To undo:"
