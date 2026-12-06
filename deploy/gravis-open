@@ -333,7 +333,7 @@ def status_data():
     opening = service_state("gravis-open.service")
     last = None
     try:
-        last = json.loads((STATE / "last.json").read_text(encoding="utf-8"))
+        last = json.loads(read_text_nofollow(STATE / "last.json"))
     except (OSError, ValueError):
         pass
 

@@ -31,7 +31,7 @@ systemctl daemon-reload
 echo "=== sudo rule ==="
 install -o root -g root -m 0440 "$SRC/gravis-open.sudoers" \
     /etc/sudoers.d/gravis-open
-visudo -cf /etc/sudoers.d/gravis-open
+/usr/sbin/visudo -cf /etc/sudoers.d/gravis-open
 
 echo "=== state directory ==="
 install -d -o root -g www-data -m 1770 "$STATE"
