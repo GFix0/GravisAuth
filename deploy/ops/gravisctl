@@ -24,10 +24,10 @@ for _candidate in (
         sys.path.insert(0, _candidate)
         break
 
-from gravislib import actions, audit, client, console, state as state_mod  # noqa: E402
+from gravislib import actions, audit, backups, client, console, state as state_mod  # noqa: E402
 from gravislib.errors import ActionError  # noqa: E402
 from gravislib.fsutil import Busy  # noqa: E402
-from gravislib.paths import PATHS  # noqa: E402
+from gravislib.paths import PATHS, SEASONS_KEEP  # noqa: E402
 
 
 def emit(data, as_json=True):
@@ -216,6 +216,22 @@ def cmd_backup(args):
             print("%-40s %10s  %s" % (
                 item["id"], item["size_human"], item["created"]))
         print("total: %s" % data["total_size"])
+    elif args.backup_command == "prune":
+        if not _root():
+            raise SystemExit("gravisctl: run backup prune with sudo")
+        doomed = backups.retention(
+            PATHS,
+            keep_named=SEASONS_KEEP,
+            keep_last=args.keep,
+            apply=args.apply,
+        )
+        if not doomed:
+            print("nothing to prune")
+            return
+        for name in doomed:
+            print(("deleting " if args.apply else "would delete ") + name)
+        if not args.apply:
+            print("dry run; pass --apply to delete")
     else:
         emit(_call("backup.delete", {
             "id": args.id, "confirm": args.confirm,
@@ -349,6 +365,10 @@ def build_parser() -> argparse.ArgumentParser:
     delete = backup_sub.add_parser("delete")
     delete.add_argument("id")
     delete.add_argument("--confirm", required=True)
+    prune = backup_sub.add_parser("prune", help="retention (dry-run by default)")
+    prune.add_argument("--keep", type=int, default=5,
+                       help="keep the newest N ordinary archives")
+    prune.add_argument("--apply", action="store_true")
     backup.set_defaults(func=cmd_backup)
 
     chunky = sub.add_parser("chunky", help="pregeneration")

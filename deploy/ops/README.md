@@ -61,6 +61,7 @@ gravisctl maintenance --countdown 10
 gravisctl season --countdown 10 --label "Season I" --number 1
 gravisctl backup create --label "before season I"
 gravisctl backup list
+gravisctl backup prune --keep 5 --apply   # dry-run without --apply
 gravisctl chunky status
 gravisctl wipe --confirm WIPE --backup
 ```
