@@ -53,9 +53,15 @@ def create(paths: Paths = PATHS, state=None, label=None, verify: bool = True) ->
     saved_off = False
 
     if running:
-        rcon.quiet_command("save-off", paths)
-        rcon.quiet_command("save-all flush", paths)
-        saved_off = True
+        try:
+            rcon.command("save-off", paths)
+            saved_off = True
+            rcon.command("save-all flush", paths)
+        except rcon.RconError as exc:
+            raise failed(
+                "the server is running but RCON did not answer; "
+                "refusing an inconsistent backup: %s" % exc
+            ) from exc
         time.sleep(2)
 
     try:

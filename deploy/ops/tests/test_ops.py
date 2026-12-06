@@ -174,6 +174,18 @@ class BackupTests(unittest.TestCase):
             backups.delete(paths, created["id"], created["id"])
             self.assertEqual(backups.list_backups(paths), [])
 
+    def test_online_backup_refuses_without_rcon(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = make_paths(Path(tmp))
+            state = state_mod.default_state()
+            with mock.patch("gravislib.systemd.is_active", return_value="active"), \
+                 mock.patch("gravislib.rcon.command",
+                            side_effect=backups.rcon.RconError("down")):
+                with self.assertRaises(Exception) as ctx:
+                    backups.create(paths, state, verify=False)
+            self.assertIn("RCON", str(ctx.exception))
+            self.assertEqual(backups.list_backups(paths), [])
+
 
 class ConsoleTests(unittest.TestCase):
     def test_clean_command(self):
@@ -267,6 +279,15 @@ class GuardTests(unittest.TestCase):
                 actions.wipe({"confirm": "wipe", "backup": True}, paths)
             with self.assertRaises(Exception):
                 actions.wipe({"confirm": "WIPE"}, paths)
+
+    def test_wipe_refuses_when_players_cannot_be_verified(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = make_paths(Path(tmp))
+            with mock.patch("gravislib.systemd.is_active", return_value="active"), \
+                 mock.patch.object(health, "players", return_value=None):
+                with self.assertRaises(Exception) as ctx:
+                    actions.wipe({"confirm": "WIPE", "backup": True}, paths)
+            self.assertIn("RCON", str(ctx.exception))
 
 
 class ActionFlowTests(unittest.TestCase):
