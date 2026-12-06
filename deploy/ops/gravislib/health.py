@@ -232,6 +232,6 @@ CAPABILITIES = (
     "open", "maintenance", "close", "restart", "season.start",
     "motd.save", "whitelist.set",
     "backup.create", "backup.list", "backup.delete",
-    "chunky.start", "chunky.status", "chunky.pause", "chunky.cancel",
-    "wipe",
+    "chunky.start", "chunky.status", "chunky.pause", "chunky.resume",
+    "chunky.cancel", "wipe",
 )

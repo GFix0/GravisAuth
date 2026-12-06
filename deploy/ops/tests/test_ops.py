@@ -199,6 +199,16 @@ class ChunkyTests(unittest.TestCase):
     def test_parse_not_running(self):
         self.assertFalse(chunky.parse("Chunky is not running")["running"])
 
+    def test_parse_live_format(self):
+        text = ("[Chunky] Task running for minecraft:overworld. "
+                "Processed: 216697 chunks (13.85%), ETA: 20:34:49, "
+                "Rate: 18.2 cps, Current: -164, 254")
+        data = chunky.parse(text)
+        self.assertTrue(data["running"])
+        self.assertEqual(data["progress"], 13.85)
+        self.assertEqual(data["eta"], "20:34:49")
+        self.assertEqual(data["rate"], "18.2 cps")
+
 
 class LockTests(unittest.TestCase):
     def test_second_lock_is_busy(self):

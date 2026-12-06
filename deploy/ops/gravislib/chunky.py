@@ -8,30 +8,35 @@ from . import rcon
 from .paths import PATHS, Paths
 
 PROGRESS_RE = re.compile(r"progress[^0-9]{0,10}([0-9]+(?:\.[0-9]+)?)\s*%", re.I)
+PERCENT_RE = re.compile(r"\(([0-9]+(?:\.[0-9]+)?)%\)")
 RADIUS_RE = re.compile(r"radius[^0-9]{0,10}([0-9]+)", re.I)
 CENTER_RE = re.compile(r"cent(?:er|re)[^0-9-]{0,10}(-?[0-9]+)\s*[, ]\s*(-?[0-9]+)", re.I)
 ETA_RE = re.compile(r"(?:eta|remaining)[:\s]+([0-9][0-9hmsd: ]*)", re.I)
-RATE_RE = re.compile(r"rate[:\s]+([0-9.]+\s*\w+/s)", re.I)
+RATE_RE = re.compile(r"rate[:\s]+([0-9.]+\s*\w+)", re.I)
 
 
 def parse(text: str) -> dict:
     raw = (text or "").strip()
     lowered = raw.lower()
-    progress = PROGRESS_RE.search(raw)
+    progress = PROGRESS_RE.search(raw) or PERCENT_RE.search(raw)
     radius = RADIUS_RE.search(raw)
     center = CENTER_RE.search(raw)
     eta = ETA_RE.search(raw)
     rate = RATE_RE.search(raw)
+    if progress:
+        progress_value = float(progress.group(1))
+    else:
+        progress_value = None
     running = bool(raw) and "running" in lowered and "not running" not in lowered
     done = "not running" not in lowered and (
         "complete" in lowered or "finished" in lowered
-        or (progress is not None and float(progress.group(1)) >= 100)
+        or (progress_value is not None and progress_value >= 100)
     )
     return {
         "available": bool(raw),
         "running": running and not done,
         "done": done,
-        "progress": float(progress.group(1)) if progress else None,
+        "progress": progress_value,
         "radius": int(radius.group(1)) if radius else None,
         "center": [int(center.group(1)), int(center.group(2))] if center else None,
         "eta": eta.group(1).strip() if eta else None,

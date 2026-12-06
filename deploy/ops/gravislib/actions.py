@@ -38,8 +38,8 @@ MUTATING = frozenset({
     "open", "maintenance", "close", "restart", "season.start",
     "motd.save", "whitelist.set",
     "backup.create", "backup.delete",
-    "chunky.start", "chunky.pause", "chunky.cancel",
-    "wipe",
+    "chunky.start", "chunky.status", "chunky.pause", "chunky.resume",
+    "chunky.cancel", "wipe",
 })
 
 
@@ -426,6 +426,12 @@ def chunky_pause(data=None, paths: Paths = PATHS, source="api"):
     return {"output": output, "status": chunky.status(paths)}
 
 
+def chunky_resume(data=None, paths: Paths = PATHS, source="api"):
+    output = chunky.resume(paths)
+    _mark_chunky(paths, task="running")
+    return {"output": output, "status": chunky.status(paths)}
+
+
 def chunky_cancel(data=None, paths: Paths = PATHS, source="api"):
     output = chunky.cancel(paths)
     _mark_chunky(paths, task=None)
@@ -517,6 +523,7 @@ ACTIONS = {
     "chunky.start": chunky_start,
     "chunky.status": chunky_status,
     "chunky.pause": chunky_pause,
+    "chunky.resume": chunky_resume,
     "chunky.cancel": chunky_cancel,
     "wipe": wipe,
 }

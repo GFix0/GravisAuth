@@ -360,6 +360,7 @@ def build_parser() -> argparse.ArgumentParser:
     chunky_start.add_argument("--center", type=int, nargs=2, default=None)
     chunky_start.add_argument("--json", action="store_true")
     chunky_sub.add_parser("pause").add_argument("--json", action="store_true")
+    chunky_sub.add_parser("resume").add_argument("--json", action="store_true")
     chunky_sub.add_parser("cancel").add_argument("--json", action="store_true")
     chunky.set_defaults(func=cmd_chunky)
 
