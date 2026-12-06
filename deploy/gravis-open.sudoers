@@ -1,5 +1,8 @@
-# Gravis web admin: read status/preflight and start the opening unit.
+# Gravis web admin: read status/preflight/console, send one command and
+# start the action unit.
 # Installed as /etc/sudoers.d/gravis-open (no dot in the file name).
 www-data ALL=(root) NOPASSWD: /usr/local/sbin/gravis-open status --json
 www-data ALL=(root) NOPASSWD: /usr/local/sbin/gravis-open preflight --json
+www-data ALL=(root) NOPASSWD: /usr/local/sbin/gravis-open console --json
+www-data ALL=(root) NOPASSWD: /usr/local/sbin/gravis-open console-send --json
 www-data ALL=(root) NOPASSWD: /usr/bin/systemctl start --no-block gravis-open.service

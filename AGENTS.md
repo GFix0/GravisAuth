@@ -395,20 +395,25 @@ share behaviour:
   `systemctl daemon-reload`. The script is verified with a fake world and
   keeps exactly `GRAVIS_BACKUP_KEEP` archives.
 - The opening toolkit: `deploy/gravis-open` (Python; `status`, `preflight`,
-  `open`, `web-run`), `gravis-open.service` (oneshot, runs `web-run`),
-  `gravis-open.sudoers` (only the exact `status --json` / `preflight
-  --json` / `systemctl start --no-block gravis-open.service` lines) and
-  `install-gravis-open.sh` (root; installs the helper to
-  `/usr/local/sbin`, the unit, the sudo rule and `/var/lib/gravis-open`
-  1770 root:www-data). The web panel is `/admin/server` in the site repo;
-  it writes `request.json` (countdown + message) and starts the unit, so
+  `open`, `close [--maintenance]`, `console`, `console-send` and `web-run`),
+  `gravis-open.service` (oneshot, runs `web-run`), `gravis-open.sudoers`
+  (only the exact `status --json`, `preflight --json`, `console --json`,
+  `console-send --json` and `systemctl start --no-block
+  gravis-open.service` lines) and `install-gravis-open.sh` (root; installs
+  the helper to `/usr/local/sbin`, the unit, the sudo rule and
+  `/var/lib/gravis-open` 1770 root:www-data). The web panel is
+  `/admin/server` in the site repo; it writes `request.json` (mode,
+  countdown + message) or `console.json` and starts/uses the helper, so
   no argument from PHP ever reaches a shell. `open` rebuilds the
   whitelist from verified site accounts with the same UUID v5 formula as
-  `opening.sh`, backs up whitelist/properties/ops, sets the MOTD
-  (`OPEN_MOTD`, or `/etc/gravis/open.env`), announces and counts down
-  over RCON, then restarts. `gravis-open` is staged in
-  `/opt/minecraft/scripts/` (admin) but the installed helper must stay
-  root-owned.
+  `opening.sh`; `close --maintenance` builds a staff whitelist from site
+  roles `admin`/`support` plus the configured game owner and kicks
+  everyone else; plain `close` stops the service. Both announce and
+  count down over RCON. `status --json` carries `helper_version` and
+  `capabilities`, which the panel checks before offering an action. The
+  helper is staged in `/opt/minecraft/scripts/` (admin) but the installed
+  copy must stay root-owned; re-run the installer after every helper
+  change.
 - Moderation: no permanent bans; max 30 days for very bad chat, max 7 days
   for cheating; spawn camping over 10 minutes; 3 warnings = 3–30 day ban;
   warnings expire after 30 days. Possessing a cheat in the pack is a

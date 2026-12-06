@@ -1,21 +1,29 @@
 #!/usr/bin/env python3
-"""Gravis SMP - opening-event control.
+"""Gravis SMP - opening, maintenance and console control.
 
     gravis-open status [--json]        service, players, version, whitelist
     gravis-open preflight [--json]     checks that must pass before opening
     sudo gravis-open open [--countdown 10] [--message TEXT] [--dry-run]
+    sudo gravis-open close [--maintenance] [--countdown 10] [--message TEXT]
+    sudo gravis-open close --dry-run   show what close would do
+    sudo gravis-open console [--json]  tail of logs/latest.log
+    sudo gravis-open console-send [--json]   send /var/lib/gravis-open/console.json
 
 Open rebuilds the whitelist from the site database (verified accounts only),
 backs up the old whitelist, sets the MOTD, announces a countdown in game and
-restarts the server. Run it as root; status and preflight also work as a
-normal user.
+restarts the server. Close stops the server; `close --maintenance` instead
+locks the whitelist to staff (site roles admin/support plus the configured
+owner) and kicks everyone else, without stopping it. Console-send executes
+one RCON command from the request file.
 
 The web panel does not pass arguments: it starts gravis-open.service, which
 runs `gravis-open web-run` and reads /var/lib/gravis-open/request.json.
+Console commands go through console.json the same way.
 
 Optional /etc/gravis/open.env:
     OPEN_MOTD='§6§lGravis§r\\n§5Season 5'
     OPEN_MESSAGE='The server is opening!'
+    OPEN_LOCKDOWN_EXTRA='GFix0,SomeOtherName'
 """
 
 from __future__ import annotations
@@ -46,8 +54,14 @@ BACKUPS = MC / "backups"
 RCON_SCRIPT = MC / "scripts" / "rcon.py"
 
 DEFAULT_MOTD = "§6§lGravis§r\\n§5The server is open"
+DEFAULT_MAINTENANCE_MOTD = "§6§lGravis§r\\n§5Maintenance"
 DEFAULT_MESSAGE = "The server is opening!"
+DEFAULT_CLOSE_MESSAGE = "The server is closing."
+DEFAULT_MAINTENANCE_MESSAGE = "The server is going into maintenance."
+DEFAULT_OWNER = "GFix0"
 COUNTDOWNS = (0, 10, 20, 30, 60)
+HELPER_VERSION = 2
+CAPABILITIES = ("open", "maintenance", "stop", "console")
 NAME_RE = re.compile(r"^[A-Za-z0-9_]{1,16}$")
 UUID_NS = uuid.UUID("6ba7b810-9dad-11d1-80b4-00c04fd430c8")
 UUID_SELF_TEST = ("gfix.dev:gravis:2", "834f3c64-7f52-50d7-b655-5e23564afb96")
@@ -56,6 +70,15 @@ PHP_PLAYERS = (
     '$pdo = require "/etc/gravis/database.php";'
     '$stmt = $pdo->query("SELECT id, username FROM users '
     'WHERE email_verified = 1 ORDER BY id");'
+    'while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {'
+    'echo $row["id"], "\\t", $row["username"], "\\n";'
+    '}'
+)
+
+PHP_STAFF = (
+    '$pdo = require "/etc/gravis/database.php";'
+    '$stmt = $pdo->query("SELECT id, username FROM users '
+    'WHERE role IN (\'admin\', \'support\') ORDER BY id");'
     'while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {'
     'echo $row["id"], "\\t", $row["username"], "\\n";'
     '}'
@@ -196,9 +219,8 @@ def players():
     return None
 
 
-def site_players():
-    """Verified accounts from the site database, as (id, username) rows."""
-    proc = run(["php", "-r", PHP_PLAYERS], timeout=30)
+def run_php(code):
+    proc = run(["php", "-r", code], timeout=30)
     if proc.returncode != 0:
         raise RuntimeError(
             (proc.stderr or proc.stdout or "php failed").strip()
@@ -210,6 +232,16 @@ def site_players():
         uid, name = line.split("\t", 1)
         rows.append((int(uid), name))
     return rows
+
+
+def site_players():
+    """Verified accounts from the site database, as (id, username) rows."""
+    return run_php(PHP_PLAYERS)
+
+
+def site_staff():
+    """Accounts with the admin or support role on the site."""
+    return run_php(PHP_STAFF)
 
 
 def uuid_v5(user_id: int) -> str:
@@ -240,6 +272,80 @@ def build_whitelist(rows):
         entries.append({"uuid": uuid_v5(uid), "name": player})
 
     entries.sort(key=lambda entry: entry["name"].lower())
+    return entries, skipped
+
+
+def config_owners():
+    names = set()
+    config_path = MC / "config" / "gravis.json"
+
+    try:
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+        for key, value in config.items():
+            if "owner" in key.lower() and isinstance(value, str):
+                if NAME_RE.match(value.strip()):
+                    names.add(value.strip())
+    except (OSError, ValueError):
+        pass
+
+    for name in env_config().get("OPEN_LOCKDOWN_EXTRA", "").split(","):
+        name = name.strip()
+        if NAME_RE.match(name):
+            names.add(name)
+
+    if not names:
+        names.add(DEFAULT_OWNER)
+
+    return names
+
+
+def build_lockdown_whitelist():
+    """Staff roles plus the configured owner, for maintenance mode.
+
+    The owner may not have a staff role on the site, so the name comes from
+    the game config; its UUID is taken from the verified site account when
+    possible and from the current whitelist otherwise.
+    """
+    if uuid_v5(2) != UUID_SELF_TEST[1]:
+        raise RuntimeError("UUID formula does not match GravisAuth, aborting")
+
+    chosen = {}
+    skipped = []
+
+    for uid, name in site_staff():
+        if NAME_RE.match(name):
+            chosen[name.lower()] = {"uuid": uuid_v5(uid), "name": name}
+
+    verified = {
+        name.lower(): (uid, name)
+        for uid, name in site_players()
+    }
+
+    current = {}
+    try:
+        for entry in json.loads(WHITELIST.read_text(encoding="utf-8")):
+            if isinstance(entry, dict) and "name" in entry:
+                current[entry["name"].lower()] = entry
+    except (OSError, ValueError):
+        current = {}
+
+    for name in config_owners():
+        key = name.lower()
+        if key in chosen:
+            continue
+        if key in verified:
+            uid, real = verified[key]
+            chosen[key] = {"uuid": uuid_v5(uid), "name": real}
+        elif key in current:
+            chosen[key] = {
+                "uuid": current[key]["uuid"],
+                "name": current[key]["name"],
+            }
+        else:
+            skipped.append(name)
+
+    entries = sorted(chosen.values(), key=lambda e: e["name"].lower())
+
     return entries, skipped
 
 
@@ -277,6 +383,10 @@ def env_config():
 
 def motd() -> str:
     return env_config().get("OPEN_MOTD", DEFAULT_MOTD)
+
+
+def maintenance_motd() -> str:
+    return env_config().get("MAINTENANCE_MOTD", DEFAULT_MAINTENANCE_MOTD)
 
 
 def default_message() -> str:
@@ -353,6 +463,8 @@ def status_data():
         } if online else {"online": 0, "max": None, "names": []},
         "opening": {"running": opening in ("active", "activating"),
                     "state": opening},
+        "helper_version": HELPER_VERSION,
+        "capabilities": list(CAPABILITIES),
         "last_opening": last,
     }
 
@@ -499,7 +611,9 @@ def backup_state() -> Path:
     return target
 
 
-def announce_and_countdown(countdown: int, message: str) -> None:
+def announce_and_countdown(countdown: int, message: str,
+                           final_title: str = "OPEN!",
+                           color: str = "green") -> None:
     if service_state() != "active":
         log("server is not running; skipping the in-game countdown")
         return
@@ -523,7 +637,7 @@ def announce_and_countdown(countdown: int, message: str) -> None:
         time.sleep(1)
 
     rcon("title @a title " + json.dumps(
-        {"text": "OPEN!", "color": "green", "bold": True}
+        {"text": final_title, "color": color, "bold": True}
     ))
     time.sleep(2)
 
@@ -537,23 +651,31 @@ def wait_for_rcon(seconds: int = 240) -> bool:
     return False
 
 
+def acquire_lock():
+    try:
+        lock_fd = os.open(
+            STATE / "open.lock",
+            os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW,
+            0o600,
+        )
+    except OSError as exc:
+        die("cannot open the lock in %s: %s" % (STATE, exc))
+
+    lock = os.fdopen(lock_fd, "a+")
+
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        die("another action is already running")
+
+    return lock
+
+
 def do_open(countdown: int, message: str, dry_run: bool, force: bool,
             source: str) -> int:
     if not dry_run:
         require_root()
-        try:
-            lock_fd = os.open(
-                STATE / "open.lock",
-                os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW,
-                0o600,
-            )
-        except OSError as exc:
-            die("cannot open the lock in %s: %s" % (STATE, exc))
-        lock = os.fdopen(lock_fd, "a+")
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            die("another opening is already running")
+        acquire_lock()
 
     started = time.time()
     check = preflight_data()
@@ -648,18 +770,256 @@ def do_open(countdown: int, message: str, dry_run: bool, force: bool,
     return 0 if up else 1
 
 
+def write_result(result) -> None:
+    write_atomic(
+        STATE / "last.json",
+        json.dumps(result, indent=2, ensure_ascii=False) + "\n",
+        0o644,
+        "root",
+        "www-data",
+    )
+
+
+def do_maintenance(countdown: int, message: str, dry_run: bool, force: bool,
+                   source: str) -> int:
+    if not dry_run:
+        require_root()
+        acquire_lock()
+
+    started = time.time()
+    check = preflight_data()
+    for item in check["checks"]:
+        log("preflight %s: %s - %s" % (
+            item["status"], item["label"], item["detail"]
+        ))
+    if not check["ok"] and not force:
+        log("preflight failed; not locking down", stream=sys.stderr)
+        return 1
+
+    try:
+        entries, skipped = build_lockdown_whitelist()
+    except Exception as exc:                     # noqa: BLE001
+        die("cannot build the staff whitelist: %s" % exc)
+
+    if not entries:
+        die("the staff whitelist would be empty; refusing to lock down")
+
+    log("staff whitelist: %d entries (%s)%s" % (
+        len(entries),
+        ", ".join(entry["name"] for entry in entries),
+        (", skipped: " + ", ".join(skipped)) if skipped else "",
+    ))
+    log("countdown: %ds, message: %s" % (countdown, message))
+
+    if dry_run:
+        log("dry run; nothing changed")
+        return 0
+
+    backup = backup_state()
+    log("backup: %s" % backup)
+
+    announce_and_countdown(countdown, message, "MAINTENANCE", "yellow")
+
+    install_whitelist(entries)
+    update_motd(maintenance_motd())
+    rcon("whitelist reload")
+    log("staff whitelist installed, maintenance MOTD set, whitelist reloaded")
+
+    allowed = {entry["name"].lower() for entry in entries}
+    online = players()
+    kicked = []
+
+    if online:
+        for name in online[2]:
+            if not NAME_RE.match(name) or name.lower() in allowed:
+                continue
+            rcon("kick %s Server is in maintenance" % name)
+            kicked.append(name)
+
+    if kicked:
+        log("kicked: %s" % ", ".join(kicked))
+
+    result = {
+        "time": now_iso(),
+        "ok": True,
+        "mode": "maintenance",
+        "source": source,
+        "message": message,
+        "countdown": countdown,
+        "motd": maintenance_motd(),
+        "whitelist": len(entries),
+        "skipped": skipped,
+        "kicked": kicked,
+        "players_before": online[0] if online else 0,
+        "duration_seconds": int(time.time() - started),
+        "backup": str(backup),
+        "version": running_version(),
+    }
+    write_result(result)
+
+    log("maintenance mode on in %ds (staff %d, kicked %d)" % (
+        result["duration_seconds"], len(entries), len(kicked)
+    ))
+    return 0
+
+
+def do_stop(countdown: int, message: str, dry_run: bool, source: str) -> int:
+    if not dry_run:
+        require_root()
+        acquire_lock()
+
+    started = time.time()
+    state = service_state()
+    log("service is %s" % state)
+    log("countdown: %ds, message: %s" % (countdown, message))
+
+    if dry_run:
+        log("dry run; nothing changed")
+        return 0
+
+    before = players() if state == "active" else None
+
+    if state != "active":
+        result = {
+            "time": now_iso(),
+            "ok": True,
+            "mode": "stop",
+            "source": source,
+            "message": message,
+            "countdown": countdown,
+            "players_before": 0,
+            "duration_seconds": int(time.time() - started),
+            "note": "server was already %s" % state,
+        }
+        write_result(result)
+        log("server is already %s" % state)
+        return 0
+
+    announce_and_countdown(countdown, message, "CLOSING", "red")
+
+    try:
+        proc = run(["systemctl", "stop", "minecraft"], timeout=120)
+        if proc.returncode != 0:
+            log("systemctl returned %d: %s" % (
+                proc.returncode,
+                (proc.stderr or proc.stdout).strip()[:200],
+            ))
+    except subprocess.TimeoutExpired:
+        log("systemctl stop did not return within 120s")
+
+    deadline = time.time() + 120
+    while time.time() < deadline and service_state() == "active":
+        time.sleep(1)
+
+    state = service_state()
+    ok = state != "active"
+
+    result = {
+        "time": now_iso(),
+        "ok": ok,
+        "mode": "stop",
+        "source": source,
+        "message": message,
+        "countdown": countdown,
+        "players_before": before[0] if before else 0,
+        "duration_seconds": int(time.time() - started),
+        "service": state,
+        "version": running_version(),
+    }
+    write_result(result)
+
+    log("server %s in %ds" % (
+        "stopped" if ok else "did NOT stop",
+        result["duration_seconds"],
+    ))
+    return 0 if ok else 1
+
+
+def console_data(lines: int = 150):
+    text = ""
+    try:
+        size = LATEST_LOG.stat().st_size
+        with open(LATEST_LOG, "rb") as handle:
+            handle.seek(max(0, size - 400_000))
+            text = handle.read().decode("utf-8", "replace")
+    except OSError:
+        pass
+
+    return {
+        "time": now_iso(),
+        "service": service_state(),
+        "lines": text.splitlines()[-lines:],
+    }
+
+
+def console_send(as_json: bool = True) -> int:
+    require_root()
+
+    try:
+        request = json.loads(read_text_nofollow(STATE / "console.json"))
+    except (OSError, ValueError):
+        die("no console request in %s" % (STATE / "console.json"))
+
+    command = re.sub(
+        r"[\x00-\x1f\x7f]", " ", str(request.get("command") or "")
+    ).strip()[:256]
+
+    if not command:
+        die("empty console command")
+
+    if service_state() != "active":
+        result = {
+            "time": now_iso(),
+            "ok": False,
+            "command": command,
+            "output": "server is %s" % service_state(),
+        }
+    else:
+        output = rcon(command, timeout=25)
+        result = {
+            "time": now_iso(),
+            "ok": True,
+            "command": command,
+            "output": output[-8000:],
+        }
+
+    write_atomic(
+        STATE / "console-out.json",
+        json.dumps(result, indent=2, ensure_ascii=False) + "\n",
+        0o644,
+        "root",
+        "www-data",
+    )
+
+    print(json.dumps(result, ensure_ascii=False))
+    return 0 if result["ok"] else 1
+
+
 def read_request():
     try:
         data = json.loads(read_text_nofollow(STATE / "request.json"))
     except (OSError, ValueError):
         data = {}
+
+    mode = str(data.get("mode") or "open").lower()
+    if mode not in ("open", "maintenance", "stop"):
+        mode = "open"
+
     countdown = data.get("countdown", 10)
     if countdown not in COUNTDOWNS:
         countdown = 10
+
+    fallback = {
+        "open": default_message(),
+        "maintenance": DEFAULT_MAINTENANCE_MESSAGE,
+        "stop": DEFAULT_CLOSE_MESSAGE,
+    }[mode]
+
     message = sanitize_message(
-        str(data.get("message") or ""), default_message()
+        str(data.get("message") or ""), fallback
     )
-    return int(countdown), message
+
+    return mode, int(countdown), message
 
 
 def main() -> int:
@@ -678,6 +1038,23 @@ def main() -> int:
     opening.add_argument("--message", default=None)
     opening.add_argument("--dry-run", action="store_true")
     opening.add_argument("--force", action="store_true")
+
+    closing = sub.add_parser("close", help="close the server")
+    closing.add_argument("--maintenance", action="store_true",
+                         help="lock to staff instead of stopping")
+    closing.add_argument("--countdown", type=int, default=10,
+                         choices=COUNTDOWNS)
+    closing.add_argument("--message", default=None)
+    closing.add_argument("--dry-run", action="store_true")
+    closing.add_argument("--force", action="store_true")
+
+    console = sub.add_parser("console", help="tail the server log")
+    console.add_argument("--json", action="store_true")
+
+    console_send_parser = sub.add_parser(
+        "console-send", help="run the command in console.json"
+    )
+    console_send_parser.add_argument("--json", action="store_true")
 
     sub.add_parser("web-run", help=argparse.SUPPRESS)
 
@@ -706,9 +1083,37 @@ def main() -> int:
         return do_open(args.countdown, message, args.dry_run,
                        args.force, "cli")
 
+    if args.command == "close":
+        if args.maintenance:
+            message = sanitize_message(
+                args.message or "", DEFAULT_MAINTENANCE_MESSAGE
+            )
+            return do_maintenance(
+                args.countdown, message, args.dry_run, args.force, "cli"
+            )
+        message = sanitize_message(
+            args.message or "", DEFAULT_CLOSE_MESSAGE
+        )
+        return do_stop(args.countdown, message, args.dry_run, "cli")
+
+    if args.command == "console":
+        data = console_data()
+        if args.json:
+            print(json.dumps(data, ensure_ascii=False))
+        else:
+            print("\n".join(data["lines"]))
+        return 0
+
+    if args.command == "console-send":
+        return console_send()
+
     if args.command == "web-run":
         require_root()
-        countdown, message = read_request()
+        mode, countdown, message = read_request()
+        if mode == "maintenance":
+            return do_maintenance(countdown, message, False, False, "web")
+        if mode == "stop":
+            return do_stop(countdown, message, False, "web")
         return do_open(countdown, message, False, False, "web")
 
     return 2
