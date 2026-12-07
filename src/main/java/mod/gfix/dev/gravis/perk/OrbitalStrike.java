@@ -80,10 +80,9 @@ import java.util.Map;
  * {@code gravis_strike_type}. That keeps the client free of new models and
  * means an old client build can still hold it. Each rod has one point of
  * durability and breaks on the strike, and {@code strike_used} marks it
- * before that so a rod that somehow survives cannot be fired twice. The
- * ten-second cooldown is the vanilla
- * {@link net.minecraft.entity.player.ItemCooldownManager} group, so the
- * overlay is the familiar one.
+ * before that so a rod that somehow survives cannot be fired twice. There
+ * is no cooldown; the one-use durability and the five-day quota are the
+ * limits.
  *
  * <p>The rod is not name-locked: only {@code /strike} is restricted to the
  * configured owner; whoever ends up holding a rod may fire it.
