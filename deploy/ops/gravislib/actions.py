@@ -141,7 +141,8 @@ def _entries_for(mode, paths):
 
 def _apply(paths, state, write_motd=True, entries=None):
     """Write whitelist, flags, MOTD and public season.json from *state*."""
-    props.enforce_whitelist(paths.props)
+    # "all" means GravisAuth is the only gate; vanilla whitelist is disabled.
+    props.set_whitelist_flags(paths.props, state["whitelist"] != "all")
     if entries is None:
         entries, skipped = _entries_for(state["whitelist"], paths)
     else:
@@ -300,7 +301,7 @@ def open_server(data, paths: Paths = PATHS, source="api"):
 
     started = False
     if systemd.is_active() == "active":
-        rcon.quiet_command("whitelist reload", paths)
+        _set_runtime_whitelist(paths, "all")
         _announce(paths, message)
     else:
         started = True
@@ -332,7 +333,7 @@ def maintenance(data, paths: Paths = PATHS, source="api"):
     state["phase"] = "maintenance"
     state["whitelist"] = "staff"
     _apply(paths, state, entries=entries)
-    rcon.quiet_command("whitelist reload", paths)
+    _set_runtime_whitelist(paths, "staff")
 
     allowed = {entry["name"].lower() for entry in entries}
     online = health.players(paths)
@@ -373,7 +374,7 @@ def restart(data, paths: Paths = PATHS, source="api"):
     state = state_mod.load(paths)
 
     _countdown(paths, countdown, message, "RESTARTING", "yellow")
-    props.enforce_whitelist(paths.props)
+    props.set_whitelist_flags(paths.props, state["whitelist"] != "all")
     props.write_motd(paths.props, state["motd"][_phase_key(state)])
     site.write_season(state, paths)
 
@@ -461,15 +462,13 @@ def whitelist_set(data, paths: Paths = PATHS, source="api"):
                       + ", ".join(state_mod.WHITELIST_MODES))
     entries, skipped = _entries_for(mode, paths)
     whitelist.install(paths, entries)
-    props.enforce_whitelist(paths.props)
+    props.set_whitelist_flags(paths.props, mode != "all")
 
     state = state_mod.load(paths)
     state["whitelist"] = mode
     state_mod.save(state, paths)
     site.write_season(state, paths)
-
-    if systemd.is_active() == "active":
-        rcon.quiet_command("whitelist reload", paths)
+    _set_runtime_whitelist(paths, mode)
 
     return {"mode": mode, "entries": len(entries), "skipped": skipped}
 
@@ -493,6 +492,15 @@ def backup_delete(data, paths: Paths = PATHS, source="api"):
         str(data.get("id") or ""),
         str(data.get("confirm") or ""),
     )
+
+
+def _set_runtime_whitelist(paths, mode):
+    """Apply the on/off state to a running server (properties are startup-only)."""
+    if systemd.is_active() != "active":
+        return
+    command = "whitelist off" if mode == "all" else "whitelist on"
+    rcon.quiet_command(command, paths)
+    rcon.quiet_command("whitelist reload", paths)
 
 
 def _chunky_run(func, *args):

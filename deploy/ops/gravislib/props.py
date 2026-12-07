@@ -64,15 +64,27 @@ def set_props(path: Path, updates: dict) -> None:
     write_atomic(path, "\n".join(out) + "\n", mode, owner, group)
 
 
+def set_whitelist_flags(path: Path, enabled: bool) -> None:
+    """Write both flags together; they are only meaningful as a pair."""
+    value = "true" if enabled else "false"
+    set_props(path, {"white-list": value, "enforce-whitelist": value})
+
+
 def enforce_whitelist(path: Path) -> None:
-    """The whitelist is only real when both flags are on."""
-    set_props(path, WHITELIST_KEYS)
+    set_whitelist_flags(path, True)
 
 
-def whitelist_flags_ok(path: Path) -> bool:
+def whitelist_flags(path: Path) -> tuple:
     props = read_props(path)
-    return all(props.get(key, "").strip().lower() == value
-               for key, value in WHITELIST_KEYS.items())
+    return (
+        props.get("white-list", "").strip().lower() == "true",
+        props.get("enforce-whitelist", "").strip().lower() == "true",
+    )
+
+
+def whitelist_flags_ok(path: Path, expected: bool = True) -> bool:
+    white, enforce = whitelist_flags(path)
+    return white is expected and enforce is expected
 
 
 def active_motd(path: Path) -> str:

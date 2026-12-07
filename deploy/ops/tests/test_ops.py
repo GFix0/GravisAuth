@@ -156,6 +156,18 @@ class ApplyTests(unittest.TestCase):
             self.assertEqual(season["phase"], "maintenance")
             self.assertEqual(state_mod.load(paths)["phase"], "maintenance")
 
+    def test_open_all_disables_vanilla_whitelist(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = make_paths(Path(tmp))
+            state = state_mod.default_state()
+            state["phase"] = "open"
+            state["whitelist"] = "all"
+            with mock.patch.object(
+                    whitelist, "site_rows", return_value=[(1, "Alice")]):
+                actions._apply(paths, state)
+            self.assertTrue(props.whitelist_flags_ok(paths.props, expected=False))
+            self.assertFalse(props.whitelist_flags_ok(paths.props, expected=True))
+
 
 class BackupTests(unittest.TestCase):
     def test_create_list_delete(self):
@@ -397,6 +409,7 @@ class ActionFlowTests(unittest.TestCase):
             self.assertEqual(state["phase"], "open")
             self.assertEqual(state["whitelist"], "all")
             self.assertEqual(props.active_motd(paths.props), before)
+            self.assertFalse(props.whitelist_flags_ok(paths.props, expected=True))
             names = [e["name"] for e in json.loads(paths.whitelist.read_text())]
             self.assertEqual(names, ["Alice", "GFix0"])
 

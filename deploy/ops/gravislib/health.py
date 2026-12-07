@@ -120,6 +120,7 @@ def status(paths: Paths = PATHS) -> dict:
         "whitelist": {
             "mode": current["whitelist"],
             "entries": whitelist_count,
+            "enforced": current["whitelist"] != "all",
         },
         "phase": current["phase"],
         "season": current["season"],
@@ -194,13 +195,19 @@ def preflight(paths: Paths = PATHS) -> dict:
     except Exception as exc:  # noqa: BLE001
         add("whitelist_source", "Verified site accounts", "fail", exc)
 
-    flags_ok = props.whitelist_flags_ok(paths.props)
+    flags_ok = props.whitelist_flags_ok(
+        paths.props, expected=current["whitelist"] != "all")
+    expected_text = (
+        "disabled (GravisAuth only)" if current["whitelist"] == "all"
+        else "enabled (both flags true)"
+    )
     add(
         "whitelist_flags",
-        "Whitelist enforced",
+        "Whitelist enforcement",
         "ok" if flags_ok else "fail",
-        "white-list and enforce-whitelist are true"
-        if flags_ok else "white-list/enforce-whitelist are not both true",
+        expected_text if flags_ok else
+        "white-list/enforce-whitelist do not match whitelist mode "
+        + current["whitelist"] + "; expected " + expected_text,
     )
 
     expected_key = "closed" if current["phase"] == "pregen" else current["phase"]
