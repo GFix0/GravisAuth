@@ -38,6 +38,22 @@ def enabled_jars(paths: Paths = PATHS) -> list:
         return []
 
 
+def ops_names(paths: Paths = PATHS) -> list:
+    import json
+
+    try:
+        data = json.loads(paths.ops_json.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    if not isinstance(data, list):
+        return []
+    return [
+        str(entry.get("name"))
+        for entry in data
+        if isinstance(entry, dict) and entry.get("name")
+    ]
+
+
 def disk(paths: Paths = PATHS) -> dict:
     try:
         usage = shutil.disk_usage(paths.mc)
@@ -100,6 +116,7 @@ def status(paths: Paths = PATHS) -> dict:
         "players": online[0] if online else 0,
         "max": online[1] if online else None,
         "player_names": online[2] if online else [],
+        "ops": ops_names(paths),
         "whitelist": {
             "mode": current["whitelist"],
             "entries": whitelist_count,
@@ -234,6 +251,8 @@ def preflight(paths: Paths = PATHS) -> dict:
 
 CAPABILITIES = (
     "status", "preflight",
+    "start", "stop",
+    "player.kick", "player.op", "player.deop",
     "console.read", "console.send",
     "open", "maintenance", "close", "restart", "season.start",
     "motd.save", "whitelist.set",

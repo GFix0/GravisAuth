@@ -324,6 +324,51 @@ class ActionFlowTests(unittest.TestCase):
             return [(7, "Mod")]
         return [(1, "Alice"), (2, "GFix0")]
 
+    def test_player_actions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = make_paths(Path(tmp))
+            with mock.patch.object(health, "players",
+                                   return_value=(1, 64, ["Alice"])), \
+                 mock.patch.object(actions.rcon, "command",
+                                   return_value="Kicked Alice"):
+                kicked = actions.player_kick(
+                    {"name": "Alice", "reason": "afk"}, paths)
+                self.assertEqual(kicked["name"], "Alice")
+                self.assertIn("Kicked", kicked["output"])
+
+            with mock.patch.object(actions.rcon, "command", return_value="ok"):
+                self.assertEqual(
+                    actions.player_op({"name": "Alice"}, paths)["name"],
+                    "Alice")
+                self.assertEqual(
+                    actions.player_deop({"name": "Alice"}, paths)["name"],
+                    "Alice")
+
+            with self.assertRaises(Exception):
+                actions.player_op({"name": "bad name!"}, paths)
+
+    def test_start_and_stop(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = make_paths(Path(tmp))
+            with mock.patch("gravislib.systemd.is_active",
+                            return_value="inactive"), \
+                 mock.patch.object(actions.systemd, "start",
+                                   return_value=mock.Mock(returncode=0)), \
+                 mock.patch.object(actions, "_wait_rcon", return_value=True), \
+                 mock.patch.object(health, "players", return_value=(0, 64, [])):
+                started = actions.start_server({}, paths)
+            self.assertTrue(started["started"])
+
+            with mock.patch("gravislib.systemd.is_active",
+                            return_value="active"), \
+                 mock.patch.object(actions.systemd, "stop",
+                                   return_value=mock.Mock(returncode=0)), \
+                 mock.patch.object(actions.systemd, "wait_inactive",
+                                   return_value="inactive"):
+                stopped = actions.stop_server({}, paths)
+            self.assertTrue(stopped["stopped"])
+            self.assertEqual(stopped["service"], "inactive")
+
     def test_open_unlocks_without_restart_or_motd(self):
         with tempfile.TemporaryDirectory() as tmp:
             paths = make_paths(Path(tmp))

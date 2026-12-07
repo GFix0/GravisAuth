@@ -36,6 +36,8 @@ DEFAULT_RESTART_MESSAGE = "The server is restarting."
 DEFAULT_SEASON_MESSAGE = "A new season is starting!"
 
 MUTATING = frozenset({
+    "start", "stop",
+    "player.kick", "player.op", "player.deop",
     "open", "maintenance", "close", "restart", "season.start",
     "motd.save", "whitelist.set",
     "backup.create", "backup.delete",
@@ -221,6 +223,72 @@ def console_read(data, paths: Paths = PATHS, source="api"):
 
 def console_send(data, paths: Paths = PATHS, source="api"):
     return console.send(paths, data.get("command") or "")
+
+
+def start_server(data=None, paths: Paths = PATHS, source="api"):
+    service = systemd.is_active()
+    if service in systemd.ACTIVE_STATES:
+        return {"service": service, "started": False}
+
+    if not _service_start(paths):
+        raise failed("the server did not answer after start")
+    online = health.players(paths)
+    return {
+        "service": systemd.is_active(),
+        "started": True,
+        "players": online[0] if online else 0,
+    }
+
+
+def stop_server(data=None, paths: Paths = PATHS, source="api"):
+    service = systemd.is_active()
+    if service not in systemd.ACTIVE_STATES:
+        return {"service": service, "stopped": False}
+
+    return {"service": _service_stop(), "stopped": True}
+
+
+def _player_name(data):
+    name = str(data.get("name") or "").strip()
+    if not whitelist.NAME_RE.match(name):
+        raise invalid("invalid player name")
+    return name
+
+
+def _player_rcon(command, paths):
+    try:
+        return rcon.command(command, paths)
+    except rcon.RconError as exc:
+        raise unavailable("the server console is not answering: %s" % exc) from exc
+
+
+def player_kick(data, paths: Paths = PATHS, source="api"):
+    name = _player_name(data)
+    reason = clean_text(data.get("reason"), MAX_MESSAGE,
+                        "Kicked by an admin")
+    online = health.players(paths)
+    if online is None:
+        raise unavailable("the server is not answering")
+    if name.lower() not in {item.lower() for item in online[2]}:
+        raise failed("%s is not online" % name)
+    output = _player_rcon("kick %s %s" % (name, reason), paths)
+    return {"name": name, "reason": reason, "output": output}
+
+
+def player_op(data, paths: Paths = PATHS, source="api"):
+    name = _player_name(data)
+    return {
+        "name": name,
+        "output": _player_rcon("op %s" % name, paths),
+    }
+
+
+def player_deop(data, paths: Paths = PATHS, source="api"):
+    name = _player_name(data)
+    return {
+        "name": name,
+        "output": _player_rcon("deop %s" % name, paths),
+    }
 
 
 def open_server(data, paths: Paths = PATHS, source="api"):
@@ -592,6 +660,11 @@ def wipe(data, paths: Paths = PATHS, source="api"):
 ACTIONS = {
     "status": status,
     "preflight": preflight,
+    "start": start_server,
+    "stop": stop_server,
+    "player.kick": player_kick,
+    "player.op": player_op,
+    "player.deop": player_deop,
     "console.read": console_read,
     "console.send": console_send,
     "open": open_server,
