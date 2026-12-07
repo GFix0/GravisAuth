@@ -318,6 +318,16 @@ entry stays name-only.
 Keep all of it after the `isDedicatedServer()` gate: a client must not
 register the commands, the tick or the damage listener.
 
+## End gate
+
+`/theend` (console, game masters level 2, or the Wasteland owner) prints
+or changes the gate: `status`, `open`, `close`, `auto`. `auto` follows
+`endOpenAt` from `config/gravis.json`; a manual choice is written to
+`world/gravis-endgate.json` and survives restarts, so a wipe resets it to
+the schedule. `/gravis end` and `/gravis whoami` print the same status.
+The gate only refuses the teleport, so the frame can still be built and
+lit.
+
 ## Debug HUD coordinates
 
 The owner flag arrives on `gravis:wasteland`; the client stores it in

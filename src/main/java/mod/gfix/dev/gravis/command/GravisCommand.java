@@ -134,10 +134,6 @@ public final class GravisCommand {
     }
 
     private static String endStatus() {
-        if (!EndGate.isClosed()) {
-            return "The End is open.";
-        }
-
-        return "The End is sealed, opens in " + EndGate.remaining() + ".";
+        return EndGate.statusText();
     }
 }

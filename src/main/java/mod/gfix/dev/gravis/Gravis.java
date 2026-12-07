@@ -11,6 +11,7 @@ import net.minecraft.server.network.ServerPlayNetworkHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import mod.gfix.dev.gravis.account.PlayerAccounts;
+import mod.gfix.dev.gravis.command.EndGateCommand;
 import mod.gfix.dev.gravis.command.GravisCommand;
 import mod.gfix.dev.gravis.config.GravisConfig;
 import mod.gfix.dev.gravis.config.GravisConfigManager;
@@ -210,6 +211,7 @@ public class Gravis implements ModInitializer {
 
         FirstJoin.initialize();
         EndGate.initialize();
+        EndGateCommand.initialize();
 
         /*
          * The feature type is registered above, on both sides, so the
