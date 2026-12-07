@@ -14,7 +14,6 @@
                 "minecraft:protection": 4,
                 "minecraft:respiration": 3,
                 "minecraft:aqua_affinity": 1,
-                "minecraft:thorns": 3,
                 "minecraft:unbreaking": 3,
                 "minecraft:mending": 1
               },
@@ -35,7 +34,6 @@
               "function": "minecraft:set_enchantments",
               "enchantments": {
                 "minecraft:protection": 4,
-                "minecraft:thorns": 3,
                 "minecraft:unbreaking": 3,
                 "minecraft:mending": 1
               },
@@ -56,7 +54,6 @@
               "function": "minecraft:set_enchantments",
               "enchantments": {
                 "minecraft:protection": 4,
-                "minecraft:thorns": 3,
                 "minecraft:swift_sneak": 3,
                 "minecraft:unbreaking": 3,
                 "minecraft:mending": 1
@@ -81,7 +78,6 @@
                 "minecraft:feather_falling": 4,
                 "minecraft:depth_strider": 3,
                 "minecraft:soul_speed": 3,
-                "minecraft:thorns": 3,
                 "minecraft:unbreaking": 3,
                 "minecraft:mending": 1
               },
