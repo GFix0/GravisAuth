@@ -41,7 +41,11 @@ if [ "${1:-}" = "--revert" ]; then
         systemctl set-property --runtime "$slice" AllowedCPUs="$ALL_CPUS" \
             2>/dev/null || true
     done
-    echo "all slices use $ALL_CPUS"
+    # The apply step also set a per-service runtime cpuset; the slice
+    # alone is not enough because the service's own AllowedCPUs wins.
+    systemctl set-property --runtime minecraft.service \
+        AllowedCPUs="$ALL_CPUS" CPUAffinity="$ALL_CPUS" 2>/dev/null || true
+    echo "all slices and minecraft.service use $ALL_CPUS"
     exit 0
 fi
 
