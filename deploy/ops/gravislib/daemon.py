@@ -31,6 +31,7 @@ LOG = logging.getLogger("gravisd")
 MAX_REQUEST = 1 << 20
 
 LONG_ACTIONS = frozenset({
+    "start", "stop",
     "open", "maintenance", "close", "restart", "season.start",
     "backup.create", "wipe",
 })
