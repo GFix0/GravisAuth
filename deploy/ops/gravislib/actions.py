@@ -496,11 +496,13 @@ def backup_delete(data, paths: Paths = PATHS, source="api"):
 
 def _set_runtime_whitelist(paths, mode):
     """Apply the on/off state to a running server (properties are startup-only)."""
-    if systemd.is_active() != "active":
-        return
-    command = "whitelist off" if mode == "all" else "whitelist on"
-    rcon.quiet_command(command, paths)
-    rcon.quiet_command("whitelist reload", paths)
+    if systemd.is_active() == "active":
+        command = "whitelist off" if mode == "all" else "whitelist on"
+        rcon.quiet_command(command, paths)
+        rcon.quiet_command("whitelist reload", paths)
+    # The server rewrites server.properties from memory when the whitelist
+    # command runs, so the final write must come after it.
+    props.set_whitelist_flags(paths.props, mode != "all")
 
 
 def _chunky_run(func, *args):
