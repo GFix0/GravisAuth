@@ -54,6 +54,22 @@ if [ "${1:-}" = "--revert" ]; then
         echo "warn: service CPUAffinity not applied: $(cat /tmp/cpu-split.err)" >&2
     fi
     echo "minecraft.service AllowedCPUs: $(systemctl show -p AllowedCPUs --value minecraft.service)"
+
+    # The old unit drop-in also set CPUAffinity, which systemd cannot
+    # change at runtime. Reset the live supervisor and its Java child
+    # directly; new threads inherit the new mask.
+    pid=$(systemctl show -p MainPID --value minecraft.service)
+    if [ -n "$pid" ] && [ "$pid" != "0" ]; then
+        children=$(pgrep -P "$pid" 2>/dev/null || true)
+        for target in "$pid" $children; do
+            taskset -apc "$ALL_CPUS" "$target" >/dev/null 2>&1 || true
+        done
+        echo "live CPU masks:"
+        for target in "$pid" $children; do
+            echo "  pid $target: $(grep Cpus_allowed_list /proc/$target/status 2>/dev/null | awk '{print $2}')"
+        done
+    fi
+
     echo "all slices and minecraft.service use $ALL_CPUS"
     exit 0
 fi
