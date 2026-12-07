@@ -13,8 +13,8 @@ import time
 from .paths import PATHS, Paths
 from .props import read_props
 
-QUIET_SECONDS = 2.0
-MAX_TOTAL = 10.0
+QUIET_SECONDS = 0.3
+MAX_TOTAL = 5.0
 
 
 class RconError(RuntimeError):
