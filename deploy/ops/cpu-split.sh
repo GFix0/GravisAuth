@@ -43,8 +43,17 @@ if [ "${1:-}" = "--revert" ]; then
     done
     # The apply step also set a per-service runtime cpuset; the slice
     # alone is not enough because the service's own AllowedCPUs wins.
-    systemctl set-property --runtime minecraft.service \
-        AllowedCPUs="$ALL_CPUS" CPUAffinity="$ALL_CPUS" 2>/dev/null || true
+    # Set the properties one at a time: an unsupported CPUAffinity must
+    # not discard the AllowedCPUs change.
+    if ! systemctl set-property --runtime minecraft.service \
+            AllowedCPUs="$ALL_CPUS" 2>/tmp/cpu-split.err; then
+        echo "warn: service AllowedCPUs not applied: $(cat /tmp/cpu-split.err)" >&2
+    fi
+    if ! systemctl set-property --runtime minecraft.service \
+            CPUAffinity="$ALL_CPUS" 2>/tmp/cpu-split.err; then
+        echo "warn: service CPUAffinity not applied: $(cat /tmp/cpu-split.err)" >&2
+    fi
+    echo "minecraft.service AllowedCPUs: $(systemctl show -p AllowedCPUs --value minecraft.service)"
     echo "all slices and minecraft.service use $ALL_CPUS"
     exit 0
 fi
@@ -118,7 +127,9 @@ done
 systemctl set-property --runtime minecraft.slice AllowedCPUs="$MINECRAFT_CPU" \
     2>/dev/null || true
 systemctl set-property --runtime minecraft.service \
-    AllowedCPUs="$MINECRAFT_CPU" CPUAffinity="$MINECRAFT_CPU" 2>/dev/null || true
+    AllowedCPUs="$MINECRAFT_CPU" 2>/dev/null || true
+systemctl set-property --runtime minecraft.service \
+    CPUAffinity="$MINECRAFT_CPU" 2>/dev/null || true
 
 say "check"
 systemctl show system.slice -p AllowedCPUs
