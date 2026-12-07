@@ -61,7 +61,7 @@ def _as_int(data, key, default, low, high):
     return value
 
 
-def _countdown(data):
+def _countdown_seconds(data):
     value = _as_int(data, "countdown", 10, 0, 3600)
     if value not in COUNTDOWNS:
         raise invalid("countdown must be one of: "
@@ -93,6 +93,8 @@ def _announce(paths, message):
 
 
 def _countdown(paths, seconds, message, final="OPEN!", color="green"):
+    """Run the on-screen countdown. Parse the seconds with
+    :func:`_countdown_seconds`; the names must stay distinct."""
     if systemd.is_active() != "active":
         return
     rcon.quiet_command("title @a times 0 30 10", paths)
@@ -320,7 +322,7 @@ def open_server(data, paths: Paths = PATHS, source="api"):
 
 
 def maintenance(data, paths: Paths = PATHS, source="api"):
-    countdown = _countdown(data)
+    countdown = _countdown_seconds(data)
     message = _message(data, DEFAULT_MAINTENANCE_MESSAGE)
     state = state_mod.load(paths)
 
@@ -354,7 +356,7 @@ def maintenance(data, paths: Paths = PATHS, source="api"):
 
 
 def close(data, paths: Paths = PATHS, source="api"):
-    countdown = _countdown(data)
+    countdown = _countdown_seconds(data)
     message = _message(data, DEFAULT_CLOSE_MESSAGE)
     state = state_mod.load(paths)
 
@@ -369,7 +371,7 @@ def close(data, paths: Paths = PATHS, source="api"):
 
 
 def restart(data, paths: Paths = PATHS, source="api"):
-    countdown = _countdown(data)
+    countdown = _countdown_seconds(data)
     message = _message(data, DEFAULT_RESTART_MESSAGE)
     state = state_mod.load(paths)
 
@@ -417,7 +419,7 @@ def season_start(data, paths: Paths = PATHS, source="api"):
     entries, skipped = _apply(paths, state)
     _snapshot_config(paths, time.strftime("%Y%m%d-%H%M%S"))
 
-    countdown = _countdown(data)
+    countdown = _countdown_seconds(data)
     message = _message(data, DEFAULT_SEASON_MESSAGE)
     _countdown(paths, countdown, message, "OPEN!", "green")
 

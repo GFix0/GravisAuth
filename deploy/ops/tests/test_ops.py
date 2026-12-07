@@ -455,6 +455,18 @@ class ActionFlowTests(unittest.TestCase):
             self.assertEqual(
                 props.active_motd(paths.props), state["motd"]["closed"])
 
+    def test_restart_parses_countdown_without_mocking_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = make_paths(Path(tmp))
+            with mock.patch("gravislib.systemd.is_active", return_value="active"), \
+                 mock.patch.object(actions.rcon, "quiet_command", return_value=""), \
+                 mock.patch.object(actions.systemd, "restart",
+                                   return_value=mock.Mock(returncode=0)), \
+                 mock.patch.object(actions, "_wait_rcon", return_value=True):
+                result = actions.restart({"countdown": 0}, paths)
+
+            self.assertEqual(result["service"], "active")
+
     def test_season_opens_and_restarts(self):
         with tempfile.TemporaryDirectory() as tmp:
             paths = make_paths(Path(tmp))
