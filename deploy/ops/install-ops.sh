@@ -72,7 +72,7 @@ print("library import and UUID self-test ok (version %s)" % gravislib.__version_
 PY
 
 say "executables"
-for name in gravisd gravisctl gravis-supervisor gravis-give-rods; do
+for name in gravisd gravisctl gravis-supervisor gravis-give-rods chunky-map; do
     install -o root -g root -m 0755 "$ROOT/$name" "$SBIN/$name"
     echo "$SBIN/$name"
 done

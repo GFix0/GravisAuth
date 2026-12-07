@@ -1,0 +1,212 @@
+#!/usr/bin/env python3
+"""Render a PNG map of the chunks saved in a Minecraft world.
+
+Reads each region file's 4 KiB location table (one entry per chunk),
+marks the chunks that exist, and draws the Chunky selection from its
+saved task file. One pixel per chunk; `--scale` enlarges it.
+
+    python3 chunky-map --world /opt/minecraft/world --out /tmp/map.png \\
+        --task /opt/minecraft/config/chunky/tasks/minecraft/overworld.properties \\
+        --scale 2 --hut GFix0=-2275,1040 --hut polkso=2445,530
+"""
+
+from __future__ import annotations
+
+import argparse
+import math
+import re
+import struct
+import zlib
+from pathlib import Path
+
+REGION_NAME = re.compile(r"r\.(-?\d+)\.(-?\d+)\.mca$")
+
+DARK = (16, 18, 22)
+GREEN = (70, 200, 110)
+BLUE = (70, 120, 220)
+RING = (235, 205, 65)
+SPAWN = (230, 60, 60)
+HUT = (220, 70, 220)
+
+
+def read_region(path: Path) -> set:
+    with path.open("rb") as handle:
+        header = handle.read(4096)
+    chunks = set()
+    for index in range(1024):
+        entry = header[index * 4:index * 4 + 4]
+        if len(entry) < 4:
+            break
+        offset = (entry[0] << 16) | (entry[1] << 8) | entry[2]
+        if offset and entry[3]:
+            chunks.add((index % 32, index // 32))
+    return chunks
+
+
+def load_present(region_dir: Path) -> dict:
+    present = {}
+    for path in region_dir.iterdir():
+        match = REGION_NAME.match(path.name)
+        if not match:
+            continue
+        present[(int(match.group(1)), int(match.group(2)))] = read_region(path)
+    return present
+
+
+def has_chunk(present: dict, chunk_x: int, chunk_z: int) -> bool:
+    region_x, local_x = divmod(chunk_x, 32)
+    region_z, local_z = divmod(chunk_z, 32)
+    return (local_x, local_z) in present.get((region_x, region_z), ())
+
+
+def read_task(path: Path) -> dict:
+    values = {}
+    if path and path.is_file():
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            stripped = line.strip()
+            if not stripped or stripped.startswith("#") or "=" not in stripped:
+                continue
+            key, value = stripped.split("=", 1)
+            values[key.strip()] = value.strip()
+    return values
+
+
+def parse_hut(value: str):
+    name, _, coords = value.partition("=")
+    if not coords or "," not in coords:
+        raise argparse.ArgumentTypeError("hut must be name=x,z")
+    x, z = coords.split(",", 1)
+    return name or "hut", int(x), int(z)
+
+
+def write_png(path: Path, width: int, height: int, pixels: bytearray) -> None:
+    raw = bytearray()
+    for row in range(height):
+        raw.append(0)
+        raw.extend(pixels[row * width * 3:(row + 1) * width * 3])
+    compressed = zlib.compress(bytes(raw), 9)
+
+    def chunk(tag: bytes, payload: bytes) -> bytes:
+        return (struct.pack(">I", len(payload)) + tag + payload
+                + struct.pack(">I", zlib.crc32(tag + payload) & 0xFFFFFFFF))
+
+    with path.open("wb") as handle:
+        handle.write(b"\x89PNG\r\n\x1a\n")
+        handle.write(chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)))
+        handle.write(chunk(b"IDAT", compressed))
+        handle.write(chunk(b"IEND", b""))
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description="Map the saved chunks of a Minecraft world.")
+    parser.add_argument("--world", default="/opt/minecraft/world", type=Path)
+    parser.add_argument("--out", default="/tmp/chunky-map.png", type=Path)
+    parser.add_argument(
+        "--task",
+        default="/opt/minecraft/config/chunky/tasks/minecraft/overworld.properties",
+        type=Path,
+    )
+    parser.add_argument("--center", nargs=2, type=int, default=[0, 0], metavar=("X", "Z"))
+    parser.add_argument("--radius", type=float, default=None, help="selection radius in blocks")
+    parser.add_argument("--shape", choices=("circle", "square"), default=None)
+    parser.add_argument("--margin", type=int, default=512, help="extra blocks around the selection")
+    parser.add_argument("--scale", type=int, default=1, help="pixels per chunk")
+    parser.add_argument("--hut", action="append", type=parse_hut, default=[], metavar="NAME=X,Z")
+    args = parser.parse_args(argv)
+
+    task = read_task(args.task)
+    radius = args.radius if args.radius is not None else float(task.get("radius", 2500))
+    shape = args.shape or task.get("shape", "circle")
+    pattern = task.get("pattern", "region")
+    task_chunks = int(task.get("chunks", 0) or 0)
+    center_x, center_z = args.center
+
+    region_dir = args.world / "region"
+    if not region_dir.is_dir():
+        parser.error("missing region directory: %s" % region_dir)
+    present = load_present(region_dir)
+
+    span = radius + args.margin
+    min_x = math.floor((center_x - span) / 16)
+    max_x = math.ceil((center_x + span) / 16)
+    min_z = math.floor((center_z - span) / 16)
+    max_z = math.ceil((center_z + span) / 16)
+    width = max_x - min_x + 1
+    height = max_z - min_z + 1
+
+    def inside(chunk_x: int, chunk_z: int) -> bool:
+        block_x = chunk_x * 16 + 8
+        block_z = chunk_z * 16 + 8
+        if shape == "square":
+            return abs(block_x - center_x) <= radius and abs(block_z - center_z) <= radius
+        return math.hypot(block_x - center_x, block_z - center_z) <= radius
+
+    def on_ring(chunk_x: int, chunk_z: int) -> bool:
+        block_x = chunk_x * 16 + 8
+        block_z = chunk_z * 16 + 8
+        if shape == "square":
+            edge = max(abs(block_x - center_x), abs(block_z - center_z))
+        else:
+            edge = math.hypot(block_x - center_x, block_z - center_z)
+        return inside(chunk_x, chunk_z) and edge > radius - 16
+
+    hut_chunks = {}
+    for name, hut_x, hut_z in args.hut:
+        hut_chunks[(math.floor(hut_x / 16), math.floor(hut_z / 16))] = name
+
+    spawn = (center_x // 16, center_z // 16)
+    scale = max(1, args.scale)
+    pixels = bytearray(width * scale * height * scale * 3)
+
+    present_total = sum(len(chunks) for chunks in present.values())
+    present_inside = 0
+    selection_total = 0
+    selection_regions = set()
+    for row in range(height):
+        chunk_z = min_z + row
+        for col in range(width):
+            chunk_x = min_x + col
+            selected = inside(chunk_x, chunk_z)
+            exists = has_chunk(present, chunk_x, chunk_z)
+            if selected:
+                selection_total += 1
+                selection_regions.add((chunk_x // 32, chunk_z // 32))
+                if exists:
+                    present_inside += 1
+            if (chunk_x, chunk_z) == spawn:
+                color = SPAWN
+            elif (chunk_x, chunk_z) in hut_chunks:
+                color = HUT
+            elif selected and on_ring(chunk_x, chunk_z):
+                color = RING
+            elif selected:
+                color = GREEN if exists else DARK
+            else:
+                color = BLUE if exists else DARK
+            red, green, blue = color
+            for dy in range(scale):
+                base = ((row * scale + dy) * width * scale + col * scale) * 3
+                for dx in range(scale):
+                    index = base + dx * 3
+                    pixels[index:index + 3] = bytes((red, green, blue))
+
+    write_png(args.out, width * scale, height * scale, pixels)
+
+    task_total = len(selection_regions) * 1024 if pattern == "region" else selection_total
+    print("world:        %s" % args.world)
+    print("regions:      %d" % len(present))
+    print("chunks saved: %d" % present_total)
+    print("selection:    %s center %d,%d radius %g -> %d chunks"
+          % (shape, center_x, center_z, radius, selection_total))
+    print("inside saved: %d (%.1f%%)"
+          % (present_inside, 100.0 * present_inside / selection_total if selection_total else 0.0))
+    if task_chunks:
+        print("chunky task:  %d processed, pattern %s, total %d (%.2f%%)"
+              % (task_chunks, pattern, task_total,
+                 100.0 * task_chunks / task_total if task_total else 0.0))
+    print("wrote:        %s (%dx%d)" % (args.out, width * scale, height * scale))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

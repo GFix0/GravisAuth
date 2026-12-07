@@ -71,6 +71,11 @@ gravisctl wipe --confirm WIPE --backup
 sudo gravis-give-rods
 sudo gravis-give-rods nuke stab
 sudo gravis-give-rods -p polkso nuke
+
+# map the saved chunks (region headers; no restart):
+sudo chunky-map --world /opt/minecraft/world --out /tmp/chunky-map.png \
+  --task /opt/minecraft/config/chunky/tasks/minecraft/overworld.properties \
+  --scale 2 --hut GFix0=-2275,1040 --hut polkso=2445,530
 ```
 
 `gravisctl open` is the whitelist-only unlock: it never changes the MOTD and
