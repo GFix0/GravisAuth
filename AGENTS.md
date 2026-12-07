@@ -9,8 +9,10 @@ server-side auth bridge for `gfix.dev` (registration, login, 2FA, password
 recovery, remembered login, account manager), plus skins, teams/parties,
 moderation, the orbital-strike perk, update delivery and **the Wasteland**.
 
-The website repo is **separate** (`D:\Projects\Gravis`, PHP) and is the one
-that gets pushed. **This repo stays local**; do not push it.
+The website repo is **separate** (`D:\Projects\Gravis`, PHP). Both repos
+have GitHub remotes and are pushed: this mod is
+`https://github.com/GFix0/GravisAuth.git` (`origin/master`), the site is
+`https://github.com/GFix0/Gravis.git`.
 
 ## Stack
 
