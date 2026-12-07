@@ -137,21 +137,28 @@ public class GravisConfig {
 
     /**
      * No strike cooldown any more: polkso asked for the rods to fire as
-     * fast as they are used. The one-use durability and the five-day quota
+     * fast as they are used. The one-use durability and the two-day quota
      * are the limits.
      */
 
     /** Hard cap on TNT entities spawned by one nuke. */
-    public int strikeMaxTnt = 320;
+    public int strikeMaxTnt = 640;
 
     /** How far the rod can reach, in blocks. */
     public double strikeRange = 256.0;
 
     /**
      * Rings in a nuke: 10, 20, 30... blocks out, every charge on the same
-     * fuse. Eight rings are 297 charges, which fits under the cap above.
+     * fuse. Eight rings are 297 charges at density 1.
      */
     public int strikeNukeRings = 8;
+
+    /**
+     * Multiplier on the charges in every nuke ring. 1 is the original
+     * sparse pattern (297 charges); 2 doubles it to about 595, which is
+     * why {@link #strikeMaxTnt} is 640.
+     */
+    public int strikeNukeDensity = 2;
 
     /** Charges per layer in a stab column. The original used two. */
     public int strikeStabCharges = 2;
@@ -163,16 +170,16 @@ public class GravisConfig {
     public int strikeStabMaxCharges = 2000;
 
     /** Nuke rods a player may receive per window. Each rod is one use. */
-    public int strikeNukeLimit = 36;
+    public int strikeNukeLimit = 128;
 
     /** Stab rods a player may receive per window. Each rod is one use. */
-    public int strikeStabLimit = 36;
+    public int strikeStabLimit = 128;
 
     /**
      * Cannon rods a player may receive per window. The cannon is the
-     * datapack's 1296 charged wither skulls, so it is billed at three.
+     * datapack's 1296 charged wither skulls per shot; each rod is one shot.
      */
-    public int strikeCannonLimit = 3;
+    public int strikeCannonLimit = 128;
 
     /**
      * Ceiling for one cannon shot. The datapack's pattern is 12x12x9 =
@@ -181,7 +188,7 @@ public class GravisConfig {
     public int strikeCannonMaxSkulls = 1296;
 
     /** Length of the rolling grant window, in days. */
-    public int strikeLimitDays = 5;
+    public int strikeLimitDays = 2;
 
     /**
      * Unique perks: per-player abilities kept in

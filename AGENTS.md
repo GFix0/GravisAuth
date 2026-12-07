@@ -124,7 +124,8 @@ the eye, which used to stop on grass or water at the shooter's feet).
   target with velocity `v = r / 75 * 1.35` outward and `-0.035` down; every
   charge gets fuse 75, so the whole pattern explodes on the same tick.
   Counts per ring: 40, 28, 32, 32, 32, 42, 42, then
-  `min(48, round(2r - 1.5 * ring))` — 297 charges for eight rings.
+  `min(48, round(2r - 1.5 * ring))` — 297 charges per density step;
+  `strikeNukeDensity` 2 gives about 595, under `strikeMaxTnt` 640.
 - **Stab**: two charges per y, from `target + 10` down 280 blocks, fuse 0,
   no velocity. The column stops at the first block with blast resistance
   `>= 100` (obsidian, bedrock, anvils), so a bunker is not cut open.
@@ -142,7 +143,7 @@ the eye, which used to stop on grass or water at the shooter's feet).
 - No cooldown: polkso asked for none on any rod. Do not reintroduce
   `UseCooldownComponent` or a timestamp map; one-use durability plus the
   quota is the limit.
-- 36 Nuke + 36 Stab + **3 Cannon** rods per player per rolling 5 days,
+- 128 Nuke + 128 Stab + **128 Cannon** rods per player per rolling 2 days,
   persisted in `gravis-strike.json`. Each rod is one use.
 - `/strike info` reports the remaining budget for all three flavours and
   the wait for the next slot; it prunes expired entries in memory but
@@ -253,9 +254,10 @@ chestplate in 1.5.4. Verified with `/loot insert` on dev (1.5.7): gear has
 (Loyalty 3 and Riptide 3, both unbreaking 3 + mending), black shield,
 netherite spear and an elytra with unbreaking 3 + mending; the sword and
 both maces carry fire aspect 2; valuables add 128-192 golden apples,
-always 4 shulkers, 10-16 netherite upgrade templates, exactly 12 eyes
+always 6 shulkers, 10-16 netherite upgrade templates, exactly 12 eyes
 of ender and 80 ender pearls (5 stacks of 16); supplies add 256-320
-cobwebs (4-5 stacks); the barrel has both maces, 640 breeze rods and
+cobwebs (4-5 stacks), 5 water buckets and 5 lava buckets; the barrel
+has both maces, 640 breeze rods and
 3 stacks of flight-duration-3 fireworks.
 
 ## In-game reports

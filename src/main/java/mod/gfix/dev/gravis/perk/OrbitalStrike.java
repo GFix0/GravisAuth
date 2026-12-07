@@ -938,6 +938,7 @@ public final class OrbitalStrike {
     private static int nuke(ServerWorld world, BlockPos target) {
         int cap = Math.max(1, Gravis.CONFIG.strikeMaxTnt);
         int rings = Math.max(1, Gravis.CONFIG.strikeNukeRings);
+        int density = Math.max(1, Gravis.CONFIG.strikeNukeDensity);
 
         int corridorTop = Math.min(
                 target.getY() + NUKE_HEIGHT,
@@ -960,7 +961,7 @@ public final class OrbitalStrike {
 
         for (int ring = 0; ring < rings && spawned < cap; ring++) {
             int radius = NUKE_RING_STEP * (ring + 1);
-            int count = ringCount(ring, radius);
+            int count = ringCount(ring, radius) * density;
             double speed = (double) radius / NUKE_FUSE * NUKE_SPREAD;
 
             for (int i = 0; i < count && spawned < cap; i++) {
