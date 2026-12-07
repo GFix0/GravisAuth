@@ -27,7 +27,17 @@ def parse(text: str) -> dict:
         progress_value = float(progress.group(1))
     else:
         progress_value = None
-    running = bool(raw) and "running" in lowered and "not running" not in lowered
+    running = bool(raw) and "running" in lowered and not any(
+        phrase in lowered
+        for phrase in (
+            "not running",
+            "no tasks running",
+            "no tasks",
+            "no task",
+            "cancelled",
+            "canceled",
+        )
+    )
     done = "not running" not in lowered and (
         "complete" in lowered or "finished" in lowered
         or (progress_value is not None and progress_value >= 100)

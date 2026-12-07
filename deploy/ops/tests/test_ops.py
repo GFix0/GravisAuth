@@ -218,6 +218,14 @@ class ChunkyTests(unittest.TestCase):
     def test_parse_not_running(self):
         self.assertFalse(chunky.parse("Chunky is not running")["running"])
 
+    def test_parse_no_tasks_running(self):
+        self.assertFalse(chunky.parse(
+            "[Chunky] No tasks running.")["running"])
+
+    def test_parse_cancelled(self):
+        self.assertFalse(chunky.parse(
+            "[Chunky] Task cancelled.")["running"])
+
     def test_parse_live_format(self):
         text = ("[Chunky] Task running for minecraft:overworld. "
                 "Processed: 216697 chunks (13.85%), ETA: 20:34:49, "
