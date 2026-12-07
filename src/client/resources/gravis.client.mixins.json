@@ -11,7 +11,8 @@
     "ClientCommandSourceMixin",
     "PlayerPositionDebugHudEntryMixin",
     "PlayerSectionPositionDebugHudEntryMixin",
-    "BetterF3BaseModuleMixin"
+    "BetterF3BaseModuleMixin",
+    "FogRendererMixin"
   ],
   "injectors": {
     "defaultRequire": 1

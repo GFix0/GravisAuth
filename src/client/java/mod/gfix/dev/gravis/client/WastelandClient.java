@@ -3,6 +3,7 @@ package mod.gfix.dev.gravis.client;
 import mod.gfix.dev.gravis.world.wasteland.GravisWastelandPayload;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.world.World;
 
 /**
  * The client half of the wasteland: remembers whether the local player
@@ -43,6 +44,26 @@ public final class WastelandClient {
 
     public static void clear() {
         owner = false;
+    }
+
+    /**
+     * True when the local player is in the Overworld under the floor.
+     * Membership is a depth, not a dimension, but other dimensions can
+     * go that low too, so the world key is checked as well.
+     */
+    public static boolean inWasteland() {
+        MinecraftClient client = MinecraftClient.getInstance();
+
+        return client != null
+                && client.world != null
+                && client.player != null
+                && client.world.getRegistryKey().equals(World.OVERWORLD)
+                && client.player.getY() < ROOF_Y;
+    }
+
+    /** True when the local player is the owner and is in the Wasteland. */
+    public static boolean ownerInWasteland() {
+        return owner && inWasteland();
     }
 
     /**
