@@ -199,14 +199,14 @@ do not use the heightmap.
 `WastelandStructures` places **one hut per owner** once per world, one per
 tick after a 2 s delay. The list is `wastelandHuts` in the config: `owner`,
 `x`, `z`, `wasteland`, `amethyst`. Defaults: `GFix0` in the deep Wasteland
-at -9200 / 4200 (Y from `Wasteland.terrainY`), `polkso` at 9700 / 2100,
-`KzRomaKz` at -2500 / -9700 and `15TACOS15` at 1000 / 10100 on the normal
+at -2275 / 1040 (Y from `Wasteland.terrainY`), `polkso` at 2445 / 530,
+`KzRomaKz` at -625 / -2420 and `15TACOS15` at 245 / 2490 on the normal
 Overworld surface. The surface entries are requests, not fixed spots: the
 noise biome source (cheap, no chunk generation) walks rings up to 1536
 blocks for the nearest column that is neither ocean nor river, then the
 chunk is generated once, the hut box is cleared and up to four layers of
-dirt are grown under any water column. Coordinates stay around ten
-thousand blocks from spawn so nobody stumbles on a hut. A placed hut is
+dirt are grown under any water column. Coordinates sit about two and a
+half thousand blocks from spawn, close enough to reach on foot. A placed hut is
 never moved by a restart or by a config edit: the change takes effect in
 the next world, or delete its entry in `gravis-structures.json` (or the
 whole file) to re-place it immediately.
@@ -220,7 +220,9 @@ palette).
 Chests/barrels are empty in the file. After placement, containers are
 sorted by x, y, z and get: 1st chest `wasteland_hut_gear`, 2nd
 `wasteland_hut_valuables`, 3rd `wasteland_hut_food`, rest
-`wasteland_hut_supplies`, 1st barrel `wasteland_hut_barrel`. Each gets
+`wasteland_hut_supplies`, 1st barrel `wasteland_hut_barrel`. The valuables
+chest rolls 6 shulker boxes; every supplies chest rolls 5 water buckets
+and 5 lava buckets (each bucket is one slot). Each gets
 `setLootTable(key, random.nextLong())` so it rolls on first open.
 `amethyst: true` (only `GFix0` by default) materialises that chest's gear
 roll at placement and puts one `minecraft:amethyst_shard` in the first
@@ -262,10 +264,11 @@ coordinates. Only the mod writes to the site's tables, so the database
 user needs `INSERT` on both (README setup). Ticket text is never logged;
 the log line carries the account and target only. One report per account
 per `reportCooldownSeconds` (60).
-- **Only polkso**: `strikeOwnerName` is the hard check, same as the
-  Wasteland owner; op level does not pass. `strikeOwnerPermission` is an
-  optional second name through LuckPerms. Singleplayer counts. A rod held
-  by anyone else does nothing.
+- **Only polkso may run `/strike`**: `strikeOwnerName` is the hard check,
+  same as the Wasteland owner; op level does not pass.
+  `strikeOwnerPermission` is an optional second name through LuckPerms.
+  Singleplayer counts. The rods are not name-locked: anyone holding a
+  Nuke/Stab/Cannon rod may fire it.
 
 ## Unique perks
 
@@ -381,8 +384,8 @@ share behaviour:
   path (the unit inactive after a wipe) still needs root.
 - 1.3.0 deploy needs a **fresh season** (worldgen is in `level.dat`), the
   new jar, and deleting `gravis-wasteland.json` and `gravis-strike.json`;
-  grant `gravis.wasteland.owner` to GFix0 (strike rods are name-locked to
-  polkso, no node needed). If `config/gravis.json` predates the perk,
+  grant `gravis.wasteland.owner` to GFix0 (only `/strike` is name-locked to
+  polkso; rods work for any holder, no node needed). If `config/gravis.json` predates the perk,
   delete its `strike*` keys: Gson lays the file over the class defaults, so
   an old `"strikeCooldownSeconds": 30` overrides the new 10 s.
 - `/report` needs `INSERT` on `tickets` and `ticket_messages` for the
