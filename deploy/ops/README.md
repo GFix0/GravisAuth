@@ -20,7 +20,9 @@ gravisctl -------+        |  /var/lib/gravis/state.json
   www-data), action allowlist, audit log, one mutating action at a time.
 - `gravisctl` — CLI for the same socket. Falls back to running the action
   locally when the daemon is down (mutating actions need root).
-- `gravis-supervisor` — the minecraft unit's `ExecStart`. Runs Java under a
+- `gravis-give-rods` - console helper that grants orbital-strike rods
+  (`sudo gravis-give-rods [-p player] [nuke|stab|cannon ...]`).
+- `gravis-supervisor` - the minecraft unit's `ExecStart`. Runs Java under a
   PTY as `minecraft`, serves the real console, keeps a ring buffer, and
   returns exit 75 for a console `restart` so `Restart=on-failure` works.
 - `gravislib/` — shared implementation. No logic lives only in a script.
@@ -64,6 +66,11 @@ gravisctl backup list
 gravisctl backup prune --keep 5 --apply   # dry-run without --apply
 gravisctl chunky status
 gravisctl wipe --confirm WIPE --backup
+
+# orbital-strike rods through the console (target must be online):
+sudo gravis-give-rods
+sudo gravis-give-rods nuke stab
+sudo gravis-give-rods -p polkso nuke
 ```
 
 `gravisctl open` is the whitelist-only unlock: it never changes the MOTD and

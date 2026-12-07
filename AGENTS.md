@@ -273,6 +273,10 @@ per `reportCooldownSeconds` (60).
   `strikeOwnerPermission` is an optional second name through LuckPerms.
   Singleplayer counts. The rods are not name-locked: anyone holding a
   Nuke/Stab/Cannon rod may fire it.
+- **Giving rods on prod:** `sudo gravis-give-rods [-p player]
+  [nuke|stab|cannon ...]` sends `strike <type> <player>` through the console
+  socket (default GFix0, all three). The console has no sender, so it
+  bypasses the polkso check; the target must be online.
 
 ## Unique perks
 

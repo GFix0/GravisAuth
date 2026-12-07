@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""Give Gravis orbital-strike rods to an online player.
+
+The rods are granted through the server console: /strike is restricted to
+the strike owner for players, but the console source has no player sender,
+so it can hand a rod to anyone. This script sends the same commands through
+the gravisd console supervisor socket (the same path as `gravisctl send`).
+
+    sudo gravis-give-rods                    # all three to GFix0
+    sudo gravis-give-rods nuke stab          # those two to GFix0
+    sudo gravis-give-rods -p polkso nuke     # one nuke to polkso
+
+The player must be online. A full inventory drops the rod at their feet.
+Each rod still counts against the player's grant quota.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import socket
+import sys
+
+CONTROL_SOCKET = "/run/gravis/control.sock"
+TYPES = ("nuke", "stab", "cannon")
+
+
+def send(command: str) -> dict:
+    request = {
+        "id": "give-rods",
+        "action": "console.send",
+        "data": {"command": command},
+    }
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        sock.connect(CONTROL_SOCKET)
+        sock.sendall((json.dumps(request) + "\n").encode("utf-8"))
+        sock.settimeout(30)
+        buf = b""
+        while not buf.endswith(b"\n"):
+            chunk = sock.recv(65536)
+            if not chunk:
+                break
+            buf += chunk
+    finally:
+        sock.close()
+    if not buf:
+        raise RuntimeError("the control socket returned nothing")
+    return json.loads(buf.decode("utf-8", "replace"))
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Give Gravis orbital-strike rods through the server console.",
+    )
+    parser.add_argument(
+        "-p", "--player",
+        default="GFix0",
+        help="online player to receive the rods (default: GFix0)",
+    )
+    parser.add_argument(
+        "types",
+        nargs="*",
+        choices=TYPES,
+        metavar="type",
+        help="nuke, stab, cannon (default: all three)",
+    )
+    args = parser.parse_args(argv)
+
+    if os.geteuid() != 0 and os.getgid() != 33:
+        print("run with sudo (or as www-data); the control socket needs root/www-data",
+              file=sys.stderr)
+        return 2
+
+    types = args.types or list(TYPES)
+    wanted = []
+    for rod in types:
+        if rod not in wanted:
+            wanted.append(rod)
+
+    failed = False
+    for rod in wanted:
+        command = "strike %s %s" % (rod, args.player)
+        try:
+            reply = send(command)
+        except (OSError, ValueError) as exc:
+            print("%s: %s" % (rod, exc), file=sys.stderr)
+            failed = True
+            continue
+        if not reply.get("ok"):
+            print("%s: %s" % (rod, reply.get("error") or "failed"), file=sys.stderr)
+            failed = True
+            continue
+        output = ((reply.get("data") or {}).get("output") or "").strip()
+        print(output or ("%s: sent to %s" % (rod, args.player)))
+        if "Gave " not in output:
+            failed = True
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
