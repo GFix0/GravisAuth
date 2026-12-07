@@ -117,17 +117,21 @@ public class GravisConfig {
     public boolean strikeEnabled = true;
 
     /**
-     * The only account that may run /strike or fire a rod. This is the
-     * hard check, the same way the Wasteland names its owner; op level
-     * does not pass, because the perk belongs to one player and the dev
+     * The only account that may run {@code /strike}. This is the hard
+     * check, the same way the Wasteland names its owner; op level does
+     * not pass, because the command belongs to one player and the dev
      * server shares op between several accounts. Singleplayer always
      * counts, since the world save is already local.
+     *
+     * <p>The rods are not name-locked: anybody who ends up holding a
+     * Nuke/Stab/Cannon rod may fire it.
      */
     public String strikeOwnerName = "polkso";
 
     /**
-     * Optional second way to name that same account through LuckPerms.
-     * Leave it to one person: anybody holding this node can strike.
+     * Optional second way to name the {@code /strike} account through
+     * LuckPerms. Leave it to one person: anybody holding this node can
+     * run the command. It does not affect who may fire a rod.
      */
     public String strikeOwnerPermission = "gravis.perk.strike";
 
@@ -266,14 +270,14 @@ public class GravisConfig {
      * <p>Coordinates are only a rough position; the surface hunt moves the
      * hut if the spot is water. A placed hut is never moved by a restart
      * or by a config edit; the next world places it at the current value.
-     * The defaults sit about ten thousand blocks from spawn, far enough
-     * that nobody stumbles on a hut but close enough to reach on foot.
+     * The defaults sit about two and a half thousand blocks from spawn,
+     * close enough to reach on foot but still out of sight of spawn.
      */
     public List<Hut> wastelandHuts = new ArrayList<>(List.of(
-            new Hut("GFix0", -9200, 4200, true, true),
-            new Hut("polkso", 9700, 2100, false, false),
-            new Hut("KzRomaKz", -2500, -9700, false, false),
-            new Hut("15TACOS15", 1000, 10100, false, false)
+            new Hut("GFix0", -2275, 1040, true, true),
+            new Hut("polkso", 2445, 530, false, false),
+            new Hut("KzRomaKz", -625, -2420, false, false),
+            new Hut("15TACOS15", 245, 2490, false, false)
     ));
 
     /** One hut: its owner, a rough position and its two flags. */

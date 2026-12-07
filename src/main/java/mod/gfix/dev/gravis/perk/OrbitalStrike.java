@@ -10,8 +10,6 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
-import net.minecraft.command.permission.Permission;
-import net.minecraft.command.permission.PermissionLevel;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.NbtComponent;
 import net.minecraft.entity.EquipmentSlot;
@@ -86,6 +84,9 @@ import java.util.Map;
  * ten-second cooldown is the vanilla
  * {@link net.minecraft.entity.player.ItemCooldownManager} group, so the
  * overlay is the familiar one.
+ *
+ * <p>The rod is not name-locked: only {@code /strike} is restricted to the
+ * configured owner; whoever ends up holding a rod may fire it.
  */
 public final class OrbitalStrike {
 
@@ -189,11 +190,15 @@ public final class OrbitalStrike {
     }
 
     /**
-     * Whether this player may call a strike. The account name is the hard
-     * check, exactly like the Wasteland owner: op level no longer passes,
-     * because this perk belongs to one player and the dev server shares
-     * op. The LuckPerms node is only a second way to name the same person
-     * on prod. Singleplayer counts, since the world save is already local.
+     * Whether this player may run {@code /strike}. The account name is the
+     * hard check, exactly like the Wasteland owner: op level no longer
+     * passes, because the command belongs to one player and the dev server
+     * shares op. The LuckPerms node is only a second way to name the same
+     * person on prod. Singleplayer counts, since the world save is already
+     * local.
+     *
+     * <p>This does not gate the rod items: once a rod exists, its holder
+     * may fire it.
      */
     public static boolean mayUse(ServerPlayerEntity player) {
         if (!Gravis.CONFIG.strikeEnabled) {
@@ -254,26 +259,22 @@ public final class OrbitalStrike {
             return 0;
         }
 
-        if (!mayUse(target)) {
+        /*
+         * Only the perk owner may hand out rods; the rods themselves are
+         * not name-locked and anybody holding one may fire it.
+         */
+        ServerPlayerEntity sender = context.getSource().getPlayer();
+
+        if (!Gravis.CONFIG.strikeEnabled) {
             context.getSource().sendError(
-                    Text.literal("Strike rods are " + ownerName() + " only.")
+                    Text.literal("Strikes are disabled.")
             );
             return 0;
         }
 
-        /*
-         * A perk holder may hand themselves a rod; giving one to somebody
-         * else is an operator action, otherwise any player could burn
-         * polkso's quota.
-         */
-        ServerPlayerEntity sender = context.getSource().getPlayer();
-
-        if (sender != null
-                && !sender.getUuid().equals(target.getUuid())
-                && !sender.getPermissions().hasPermission(
-                        new Permission.Level(PermissionLevel.GAMEMASTERS))) {
+        if (sender != null && !mayUse(sender)) {
             context.getSource().sendError(
-                    Text.literal("Only an operator can give a rod to someone else.")
+                    Text.literal("Only " + ownerName() + " can use /strike.")
             );
             return 0;
         }
@@ -382,7 +383,7 @@ public final class OrbitalStrike {
 
         if (!mayUse(player)) {
             context.getSource().sendError(
-                    Text.literal("Strike rods are " + ownerName() + " only.")
+                    Text.literal("Only " + ownerName() + " can use /strike.")
             );
             return 0;
         }
@@ -632,11 +633,11 @@ public final class OrbitalStrike {
             Hand hand,
             BlockPos target
     ) {
-        if (!mayUse(player)) {
-            player.sendMessage(
-                    Text.literal("Strike rods are " + ownerName() + " only."),
-                    true
-            );
+        /*
+         * Anyone holding a rod may fire it; only /strike is name-locked.
+         * Turning the perk off still leaves the rods inert.
+         */
+        if (!Gravis.CONFIG.strikeEnabled) {
             return false;
         }
 

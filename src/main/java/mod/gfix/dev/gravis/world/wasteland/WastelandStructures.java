@@ -56,8 +56,8 @@ import java.util.Set;
  * world.
  *
  * <p>The owner's hut is the deep Wasteland one at fixed coordinates. The
- * other three are on the normal Overworld surface, roughly ten
- * thousand blocks from spawn and at separate bearings, far enough that
+ * other three are on the normal Overworld surface, roughly two and a
+ * half thousand blocks from spawn and at separate bearings, far enough that
  * nobody stumbles on one. A surface coordinate is only a request: the
  * nearest dry land is found from the noise biome source before the chunk
  * is generated.
