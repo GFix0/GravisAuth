@@ -18,7 +18,8 @@
     "PlayerInventoryMixin",
     "MultiNoiseBiomeSourceMixin",
     "AquiferSamplerMixin",
-    "BiomeSourceMixin"
+    "BiomeSourceMixin",
+    "PortalForcerMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -95,6 +95,20 @@ vanilla; below it is the Wasteland.
 - Commands: `/wasteland`, `/wasteland spawn`, `/wasteland totem`.
   **There is no `/wasteland enter` or `/wasteland out`.**
 
+### Nether portals
+
+- `PortalForcerMixin` redirects `ServerWorld#getBottomY` inside
+  `PortalForcer#createPortal` to `Wasteland.ROOF_Y` (-64) when the
+  destination is the Overworld. Vanilla scans from the surface down to
+  the world bottom, and the Wasteland surface at ~-400 is a valid 2x3
+  spot, so a Nether portal could be built there instead of the surface.
+- With the clamp the scan stops at the Overworld floor; if nothing is
+  found above it, vanilla's fallback platform (`y >= 70`) is used.
+- Existing Wasteland portals are untouched: break the destination
+  portal to force a fresh one above the floor.
+- Cave destinations are still possible (vanilla behaviour); the clamp
+  only removes the Wasteland.
+
 ### Worldgen gotchas (do not regress)
 
 - Mod datapacks override vanilla data. Verify with a **fresh world** and
