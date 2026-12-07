@@ -26,7 +26,9 @@ die() { echo "cpu-split: $*" >&2; exit 1; }
 [ "$(id -u)" -eq 0 ] || die "run this with sudo"
 command -v systemctl >/dev/null || die "systemd is required"
 
-TOTAL_CPUS=$(nproc --all)
+# nproc (not --all): a guest/container cpuset can be smaller than the
+# host's online CPUs, and --all would target CPUs this box cannot use.
+TOTAL_CPUS=$(nproc)
 ALL_CPUS=0-$(( TOTAL_CPUS - 1 ))
 
 if [ "${1:-}" = "--revert" ]; then
@@ -48,10 +50,6 @@ if [ "${1:-}" = "--revert" ]; then
     if ! systemctl set-property --runtime minecraft.service \
             AllowedCPUs="$ALL_CPUS" 2>/tmp/cpu-split.err; then
         echo "warn: service AllowedCPUs not applied: $(cat /tmp/cpu-split.err)" >&2
-    fi
-    if ! systemctl set-property --runtime minecraft.service \
-            CPUAffinity="$ALL_CPUS" 2>/tmp/cpu-split.err; then
-        echo "warn: service CPUAffinity not applied: $(cat /tmp/cpu-split.err)" >&2
     fi
     echo "minecraft.service AllowedCPUs: $(systemctl show -p AllowedCPUs --value minecraft.service)"
 
@@ -144,8 +142,6 @@ systemctl set-property --runtime minecraft.slice AllowedCPUs="$MINECRAFT_CPU" \
     2>/dev/null || true
 systemctl set-property --runtime minecraft.service \
     AllowedCPUs="$MINECRAFT_CPU" 2>/dev/null || true
-systemctl set-property --runtime minecraft.service \
-    CPUAffinity="$MINECRAFT_CPU" 2>/dev/null || true
 
 say "check"
 systemctl show system.slice -p AllowedCPUs
