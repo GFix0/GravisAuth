@@ -96,6 +96,7 @@ public final class PerkRegistry {
     private static final List<String> KNOWN = List.of(
             FlightPerk.ID,
             TeleportPerk.ID,
+            BlocksPerk.ID,
             HealthPerk.ID
     );
 
@@ -111,6 +112,7 @@ public final class PerkRegistry {
                     "pvpLockSeconds",
                     "cooldownSeconds"
             ),
+            BlocksPerk.ID, Set.of("count"),
             HealthPerk.ID, Set.of("maxHealth")
     );
 
@@ -136,6 +138,7 @@ public final class PerkRegistry {
 
         FlightPerk.initialize();
         TeleportPerk.initialize();
+        BlocksPerk.initialize();
         PvpLock.initialize();
     }
 
@@ -349,6 +352,7 @@ public final class PerkRegistry {
         preset.name = "15TACOS15";
         preset.perks.put(FlightPerk.ID, new JsonObject());
         preset.perks.put(TeleportPerk.ID, new JsonObject());
+        preset.perks.put(BlocksPerk.ID, new JsonObject());
 
         data.players.add(preset);
 
@@ -651,6 +655,19 @@ public final class PerkRegistry {
                     ).formatted(Formatting.GRAY));
         }
 
+        if (BlocksPerk.ID.equals(perk)) {
+            int count = intValue(settings, "count",
+                    BlocksPerk.DEFAULT_COUNT);
+
+            return Text.literal("blocks")
+                    .formatted(Formatting.AQUA)
+                    .append(Text.literal(
+                            " - /blocks <block> [count], building"
+                                    + " materials only, "
+                                    + count + " by default"
+                    ).formatted(Formatting.GRAY));
+        }
+
         if (HealthPerk.ID.equals(perk)) {
             double max = doubleValue(settings, "maxHealth",
                     HealthPerk.DEFAULT_MAX_HEALTH);
@@ -782,6 +799,7 @@ public final class PerkRegistry {
 
     private static int reloadCommand(ServerCommandSource source) {
         load();
+        BlocksPerk.reload();
 
         source.sendFeedback(
                 () -> Text.literal("Reloaded " + FILE + ": "

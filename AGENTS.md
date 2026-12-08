@@ -322,6 +322,18 @@ entry stays name-only.
   non-owners, and checks the world's build height. Uses
   `ServerPlayerEntity.teleportTo(TeleportTarget)`; do not swap it for the
   raw `teleport` overload.
+- `blocks` (`BlocksPerk`): `/blocks <block> [count]` hands out placeable
+  blocks only (`BlockItem`), never items, tools or NBT. The allow set is
+  read at start from three vanilla creative tabs - `building_blocks`,
+  `colored_blocks`, `natural_blocks` - with
+  `ItemGroup#updateEntries`, because a dedicated server never fills those
+  stacks on its own; it is then filtered by the deny list in
+  `config/gravis-blocks.json` (deny always wins, `*_ore` style wildcards
+  allowed). ~807 blocks by default, 64 per command unless the perk's
+  `count` setting says otherwise, hard cap 2304 (36 stacks). Every use
+  logs `Perk blocks: <name> <id> x<count>`. Never add Functional or
+  Operator: ores, storage blocks and `spawner`/`command_block`/`bedrock`
+  live there.
 - `health` (`HealthPerk`): a persistent `gravis:perk_health` modifier on
   `MAX_HEALTH`, `maxHealth - 20` (default 40 total). Removed when the perk
   is gone. Not assigned by default.
