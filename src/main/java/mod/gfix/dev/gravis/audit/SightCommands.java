@@ -15,6 +15,7 @@ import net.minecraft.registry.Registries;
 import net.minecraft.server.command.CommandManager;
 import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.text.MutableText;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 
@@ -197,14 +198,26 @@ public final class SightCommands {
             String world = SightLog.worldOf(player.getEntityWorld());
             String region = SightLog.regionOf(player.getBlockPos());
             String cell = SightLog.cellOf(player.getBlockPos());
+            boolean veiled = Stealth.isVeiled(player);
 
             source.sendFeedback(
-                    () -> Text.literal(" - ")
-                            .append(Text.literal(name).formatted(Formatting.AQUA))
-                            .append(Text.literal(
-                                    " - " + world + ", region " + region
-                                            + " (" + cell + ")"
-                            ).formatted(Formatting.GRAY)),
+                    () -> {
+                        MutableText line = Text.literal(" - ")
+                                .append(Text.literal(name).formatted(
+                                        Formatting.AQUA
+                                ))
+                                .append(Text.literal(
+                                        " - " + world + ", region " + region
+                                                + " (" + cell + ")"
+                                ).formatted(Formatting.GRAY));
+
+                        if (veiled) {
+                            line.append(Text.literal(" veiled")
+                                    .formatted(Formatting.DARK_PURPLE));
+                        }
+
+                        return line;
+                    },
                     false
             );
         }
@@ -255,6 +268,7 @@ public final class SightCommands {
         }
 
         header(source, "Inventory of " + player.getGameProfile().name()
+                + (Stealth.isVeiled(player) ? " (veiled)" : "")
                 + " (" + found.size() + " stack(s))");
 
         if (found.isEmpty()) {
