@@ -77,6 +77,16 @@ final class Stealth {
         } catch (ReflectiveOperationException | RuntimeException exception) {
             isHidden = null;
             isVisible = null;
+
+            Gravis.LOGGER.info("Sight: gravis-hide not present, no veiled marker.");
         }
+    }
+
+    /**
+     * Resolves the optional mod once at start, so the log says whether
+     * the marker is live before anybody needs it.
+     */
+    static void probe() {
+        resolve();
     }
 }

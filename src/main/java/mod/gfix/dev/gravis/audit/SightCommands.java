@@ -58,6 +58,8 @@ public final class SightCommands {
     }
 
     public static void initialize() {
+        Stealth.probe();
+
         ServerLifecycleEvents.SERVER_STARTED.register(server -> SightLog.prune());
 
         CommandRegistrationCallback.EVENT.register(
