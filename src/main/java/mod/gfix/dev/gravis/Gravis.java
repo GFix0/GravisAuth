@@ -25,6 +25,7 @@ import mod.gfix.dev.gravis.moderation.ModerationSelfTest;
 import mod.gfix.dev.gravis.network.GravisNetworking;
 import mod.gfix.dev.gravis.perk.OrbitalStrike;
 import mod.gfix.dev.gravis.perk.PerkRegistry;
+import mod.gfix.dev.gravis.audit.SightCommands;
 import mod.gfix.dev.gravis.support.Reports;
 import mod.gfix.dev.gravis.server.ServerLifecycle;
 import mod.gfix.dev.gravis.skin.SkinSync;
@@ -194,6 +195,7 @@ public class Gravis implements ModInitializer {
         OrbitalStrike.initialize();
         PerkRegistry.initialize();
         Reports.initialize();
+        SightCommands.initialize();
         ServerLifecycle.initialize();
         ChatPrefix.initialize();
 

@@ -344,6 +344,32 @@ entry stays name-only.
 Keep all of it after the `isDedicatedServer()` gate: a client must not
 register the commands, the tick or the damage listener.
 
+## The Blacksmith's sight (1.7.0)
+
+`/sight` is the owner's panopticon, deliberately bounded:
+
+- `players` - who is online, dimension and the **512-block region cell**
+  (32x32 chunks, the .mca grid). Never exact coordinates.
+- `inv <player>` - inventory (slots, armour, offhand) only within
+  `sightInventoryChunks` (default 16 = 256 blocks) and the same world.
+- `log [count]` / `creative [count]` - the newest record lines.
+
+Holders come from `sightHolders` in `config/gravis.json` (default
+`GFix0`); the console and the Wasteland owner always pass, **ops do
+not**. `requires` is re-checked at runtime (`allowed`) because
+`execute as <player>` maps the entity after parsing, which would
+otherwise let a parsed-but-wrong source through.
+
+The record is `logs/gravis-sight-YYYY-MM-DD.jsonl`, one JSON object per
+line, written by `SightLog`: `command` (mixin on
+`CommandManager#parseAndExecute`, so console and RCON are included),
+`creative` (mixin on `ServerPlayNetworkHandler#onCreativeInventoryAction`
+- the only path by which an item appears from nothing) and `sight`
+(every peek is itself recorded). Arguments of `login`/`register`/
+`password` style commands are stored as `****`. Retention is
+`sightLogDays` (30), pruned on start. Keep it on disk, never in the site
+DB, and never dump inventory NBT into it.
+
 ## End gate
 
 `/theend` (console, game masters level 2, or the Wasteland owner) prints

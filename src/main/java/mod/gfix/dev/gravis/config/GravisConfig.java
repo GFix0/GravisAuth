@@ -337,6 +337,27 @@ public class GravisConfig {
     public String updateCheckUrl =
             "https://gfix.dev/downloads/gravis-latest.txt";
 
+    /**
+     * The Blacksmith's sight ({@code /sight}): who is online and where
+     * (512-block cells), inventories only within {@link #sightInventoryChunks},
+     * and an append-only record of commands and creative pulls.
+     *
+     * <p>Holders are matched by name, case-insensitively. The console and
+     * the Wasteland owner always pass; an op does not, because this is the
+     * Blacksmith's authority rather than a staff tool.
+     */
+    public List<String> sightHolders = new ArrayList<>(List.of("GFix0"));
+
+    /** Radius, in chunks, within which {@code /sight inv} works. */
+    public int sightInventoryChunks = 16;
+
+    /** Days of {@code logs/gravis-sight-*.jsonl} to keep. */
+    public int sightLogDays = 30;
+
+    public boolean sightLogCommands = true;
+
+    public boolean sightLogCreative = true;
+
     public Database database = new Database();
 
     public static class Database {

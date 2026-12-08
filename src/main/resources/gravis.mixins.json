@@ -19,7 +19,9 @@
     "MultiNoiseBiomeSourceMixin",
     "AquiferSamplerMixin",
     "BiomeSourceMixin",
-    "PortalForcerMixin"
+    "PortalForcerMixin",
+    "CommandLogMixin",
+    "CreativeLogMixin"
   ],
   "injectors": {
     "defaultRequire": 1
