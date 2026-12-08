@@ -349,7 +349,9 @@ register the commands, the tick or the damage listener.
 `/sight` is the owner's panopticon, deliberately bounded:
 
 - `players` - who is online, dimension and the **512-block region cell**
-  (32x32 chunks, the .mca grid). Never exact coordinates.
+  (32x32 chunks, the .mca grid). Never exact coordinates. Players the
+  hide mod covers are marked `veiled` (absent from tab/count/messages/
+  suggestions) and `unseen` when the body is invisible too.
 - `inv <player>` - inventory (slots, armour, offhand) only within
   `sightInventoryChunks` (default 16 = 256 blocks) and the same world.
 - `log [count]` / `creative [count]` - the newest record lines.

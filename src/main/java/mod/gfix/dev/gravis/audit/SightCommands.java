@@ -201,6 +201,7 @@ public final class SightCommands {
             String region = SightLog.regionOf(player.getBlockPos());
             String cell = SightLog.cellOf(player.getBlockPos());
             boolean veiled = Stealth.isVeiled(player);
+            boolean unseen = veiled && Stealth.isUnseen(player);
 
             source.sendFeedback(
                     () -> {
@@ -216,6 +217,11 @@ public final class SightCommands {
                         if (veiled) {
                             line.append(Text.literal(" veiled")
                                     .formatted(Formatting.DARK_PURPLE));
+                        }
+
+                        if (unseen) {
+                            line.append(Text.literal(" unseen")
+                                    .formatted(Formatting.DARK_GRAY));
                         }
 
                         return line;
@@ -270,7 +276,11 @@ public final class SightCommands {
         }
 
         header(source, "Inventory of " + player.getGameProfile().name()
-                + (Stealth.isVeiled(player) ? " (veiled)" : "")
+                + (Stealth.isVeiled(player)
+                        ? (Stealth.isUnseen(player)
+                                ? " (veiled, unseen)"
+                                : " (veiled)")
+                        : "")
                 + " (" + found.size() + " stack(s))");
 
         if (found.isEmpty()) {

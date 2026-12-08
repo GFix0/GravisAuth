@@ -11,9 +11,17 @@ import java.lang.reflect.Method;
  * <p>The sight must not have a blind spot: a player the veil hides from
  * the tab list, the player count and the command suggestions is still
  * online, still has an inventory and still runs commands. The record
- * already covers the commands on its own; this only adds the marker that
- * tells the reader "this one is veiled right now", so a name that appears
- * in {@code /sight players} is not mistaken for a player everyone can see.
+ * already covers the commands on its own; this only adds the markers that
+ * tell the reader what the other players can and cannot see.
+ *
+ * <p>Two separate states, because {@code /hide} only toggles one of them:
+ * <ul>
+ *   <li><b>veiled</b> - on the hidden list: absent from tab, the player
+ *       count, join/leave messages and the command suggestions. Always
+ *       true for that player.</li>
+ *   <li><b>unseen</b> - the body is invisible too. {@code /hide} turns
+ *       this on and off; the list hiding above stays either way.</li>
+ * </ul>
  *
  * <p>The lookup is reflective and cached: the mod is optional, this class
  * must still load when it is absent, and a rollback of either side must
@@ -28,10 +36,7 @@ final class Stealth {
     private Stealth() {
     }
 
-    /**
-     * @return true when the hide mod hides this player and the player has
-     *         not toggled themselves visible with {@code /hide}
-     */
+    /** On the hidden list: absent from tab, count, messages, suggestions. */
     static boolean isVeiled(ServerPlayerEntity player) {
         if (player == null) {
             return false;
@@ -39,22 +44,26 @@ final class Stealth {
 
         resolve();
 
-        if (isHidden == null || isVisible == null) {
+        if (isHidden == null) {
             return false;
         }
 
-        String name = player.getGameProfile().name();
+        return invoke(isHidden, player.getGameProfile().name());
+    }
 
+    /** Body invisible as well; {@code /hide} toggles exactly this. */
+    static boolean isUnseen(ServerPlayerEntity player) {
+        if (!isVeiled(player) || isVisible == null) {
+            return false;
+        }
+
+        return !invoke(isVisible, player.getGameProfile().name());
+    }
+
+    private static boolean invoke(Method method, String name) {
         try {
-            Object hidden = isHidden.invoke(null, name);
-
-            if (!(hidden instanceof Boolean flag) || !flag) {
-                return false;
-            }
-
-            Object visible = isVisible.invoke(null, name);
-
-            return !(visible instanceof Boolean shown) || !shown;
+            Object result = method.invoke(null, name);
+            return result instanceof Boolean flag && flag;
         } catch (ReflectiveOperationException | RuntimeException exception) {
             return false;
         }
@@ -73,12 +82,16 @@ final class Stealth {
             isHidden = config.getMethod("isHidden", String.class);
             isVisible = config.getMethod("isVisible", String.class);
 
-            Gravis.LOGGER.info("Sight: gravis-hide found, veiled players are marked.");
+            Gravis.LOGGER.info(
+                    "Sight: gravis-hide found, veiled players are marked."
+            );
         } catch (ReflectiveOperationException | RuntimeException exception) {
             isHidden = null;
             isVisible = null;
 
-            Gravis.LOGGER.info("Sight: gravis-hide not present, no veiled marker.");
+            Gravis.LOGGER.info(
+                    "Sight: gravis-hide not present, no veiled marker."
+            );
         }
     }
 
